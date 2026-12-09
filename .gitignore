@@ -1,0 +1,68 @@
+# Dependencies
+node_modules/
+.pnp/
+.pnp.js
+
+# Build output
+dist/
+build/
+target/
+out/
+coverage/
+.vite/
+.turbo/
+*.tsbuildinfo
+*.log
+
+# Native and packaging output
+*.app
+*.dmg
+*.ipa
+*.xcarchive
+*.dSYM
+*.xcuserstate
+xcuserdata/
+DerivedData/
+Pods/
+.symlinks/
+Tempo/src-tauri/gen/apple/Externals/
+Tempo/src-tauri/gen/apple/build/
+Tempo/src-tauri/gen/apple/.tauri/
+
+# Private local data
+.cloud-attachments/
+.freebuff/
+.DS_Store
+Thumbs.db
+desktop.ini
+.env
+.env.*
+!.env.example
+agent.env
+agent.json
+.tempo/
+*.sqlite
+*.sqlite3
+*.db
+
+# Keys and signing files
+*.pem
+*.p12
+*.p8
+*.pfx
+*.key
+*.mobileprovision
+*.provisionprofile
+*.keystore
+*.jks
+.npmrc
+.netrc
+id_rsa
+id_ed25519
+id_ecdsa
+id_dsa
+
+# Editor files
+.idea/
+.vscode/
+*.swp

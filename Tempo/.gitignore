@@ -1,0 +1,53 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+src-tauri/target/
+src-tauri/gen/apple/build/
+src-tauri/gen/apple/Externals/
+src-tauri/gen/apple/.tauri/
+*.app
+*.dmg
+*.ipa
+*.xcarchive
+*.dSYM
+*.xcuserstate
+xcuserdata/
+DerivedData/
+Pods/
+.symlinks/
+*.log
+*.tsbuildinfo
+coverage/
+
+# Local data
+.DS_Store
+.env
+.env.*
+!.env.example
+*.db
+*.sqlite
+*.sqlite3
+
+# Keys and signing files
+*.pem
+*.p12
+*.p8
+*.pfx
+*.key
+*.mobileprovision
+*.provisionprofile
+*.keystore
+*.jks
+.npmrc
+.netrc
+id_rsa
+id_ed25519
+id_ecdsa
+id_dsa
+
+# Editor files
+.idea/
+.vscode/
+*.swp

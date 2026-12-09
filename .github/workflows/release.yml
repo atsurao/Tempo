@@ -1,0 +1,65 @@
+name: release
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # macos-15 is an arm64 runner; macos-14 retires on 2026-11-02.
+          - platform: macos-15
+            artifact: macOS (Apple Silicon)
+          - platform: windows-latest
+            artifact: Windows
+          - platform: ubuntu-22.04
+            artifact: Linux
+    runs-on: ${{ matrix.platform }}
+    name: ${{ matrix.artifact }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: Tempo/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "Tempo/src-tauri -> target"
+
+      - name: Install Linux bundling dependencies
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+
+      - run: npm ci
+        working-directory: Tempo
+
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Unsigned by design. To sign later, add these repository secrets and
+          # the action picks them up without any change here:
+          #   macOS:   APPLE_CERTIFICATE, APPLE_CERTIFICATE_PASSWORD,
+          #            APPLE_SIGNING_IDENTITY, APPLE_ID, APPLE_PASSWORD, APPLE_TEAM_ID
+          #   Windows: TAURI_SIGNING_PRIVATE_KEY (updater) or a code-signing cert
+        with:
+          projectPath: Tempo
+          tagName: v__VERSION__
+          releaseName: "Tempo v__VERSION__"
+          releaseBody: "Unsigned build. macOS: right-click Tempo → Open the first time, or clear the quarantine flag."
+          releaseDraft: true
+          prerelease: false
