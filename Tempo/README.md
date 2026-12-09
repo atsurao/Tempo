@@ -23,7 +23,7 @@ npm run desktop    # native desktop window (Tauri)
 npm run desktop:build  # packaged .app / .dmg in src-tauri/target/release/bundle
 ```
 
-Requires Node 20+ and, for the desktop shell, the Rust toolchain.
+Requires Node 20+ and the Rust toolchain for the desktop and iPhone shells.
 
 The dev watcher polls for changes rather than using native file events: creating
 an FSEvents watch inside an iCloud-synced `~/Documents` blocks on the parent
@@ -54,15 +54,39 @@ sheets for menus, tap-to-open rows and the iOS Files picker for the sync folder.
 An iOS Xcode project lives at `src-tauri/gen/apple/tempo.xcodeproj` (the Tauri
 config is [tauri.ios.conf.json](src-tauri/tauri.ios.conf.json)).
 
+You need Xcode, XcodeGen, and CocoaPods. From this folder:
+
 ```bash
-npm run ios:init   # once, installs Rust targets and (re)generates the Xcode project
+npm run ios:init
 open src-tauri/gen/apple/tempo.xcodeproj
 ```
 
-Sign the `tempo_iOS` target with your free Apple ID's Personal Team and press
-Run. No paid developer account is needed, but the build expires after seven days
-and has to be re-run from Xcode. The step-by-step guide, including the
-free-account limits and shared-folder sync setup, is in
+Before you sign, set your own iOS bundle identifier in
+`src-tauri/tauri.ios.conf.json`. The current one belongs to the project owner.
+
+Add your Apple ID in Xcode → Settings → Accounts. In Xcode, select the
+`tempo_iOS` target, open **Signing & Capabilities**, turn on **Automatically
+manage signing**, and choose your **Personal Team**.
+
+Connect the iPhone with a cable, tap **Trust**, and turn on **Settings →
+Privacy & Security → Developer Mode**. Restart the phone when asked. Choose
+your iPhone in Xcode's destination menu.
+
+Xcode's **Run** button cannot build this app on its own. From this folder, run:
+
+```bash
+npm run ios:install -- "Your iPhone"
+```
+
+Use the name the phone shows in Xcode's device menu. The first build can take
+5–15 minutes. The command builds, signs, and installs the app. No paid developer
+account is needed. A free Apple ID build expires after seven days. Use the same
+command after seven days to re-sign it. To debug in Xcode instead, run
+`npm run ios:dev -- --open`.
+
+If the phone refuses to open the app, trust your Apple ID in **Settings →
+General → VPN & Device Management → Developer App**. The full guide, including
+the free-account limits and shared-folder sync setup, is in
 [docs/iphone.md](docs/iphone.md).
 
 ## Build installers
@@ -429,8 +453,9 @@ src-tauri/      Rust shell (save_export, write_auto_backup, open_external,
 - Builds are unsigned and macOS builds are arm64-only for now.
 - The mobile shell is iPhone-first. iPad uses the same single-pane touch layout
   rather than the desktop columns; Android has no project setup yet.
-- An iOS install needs Xcode. With a free Apple ID it expires after seven days
-  and has to be re-signed; [docs/iphone.md](docs/iphone.md) covers the steps.
+- An iOS install needs Xcode, XcodeGen, and CocoaPods. With a free Apple ID it
+  expires after seven days and has to be re-signed; [docs/iphone.md](docs/iphone.md)
+  covers the steps.
 - Importing does not merge into an existing series; a changed file adds new
   entries rather than updating the ones already stored.
 - Goals are a plan, not a tracker: they carry no progress of their own, so the
