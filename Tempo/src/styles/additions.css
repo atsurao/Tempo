@@ -1,4 +1,9 @@
 /* ------------------------------------------------------- confirm dialog */
+/* The study session has its own fixed layer at 130. A quiz exit question
+   belongs on top of it, but below the toasts. */
+.modal-backdrop.confirm-over-study {
+  z-index: 135;
+}
 .confirm-modal {
   width: min(390px, calc(100vw - 32px));
   padding: 14px;

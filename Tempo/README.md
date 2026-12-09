@@ -244,12 +244,14 @@ into a section, or deleted; blank rows are dropped on the way out. Drag a sectio
 by its grip to reorder the sections, or focus the grip and use the arrow keys to
 move it one step. **Study** sits at the top of the editor. Study opens
 full-window: **Flip** shows a stack of cards, turns the top card to its other
-side and files it away to the next card; **Quiz** asks each card once with the
-correct answer and three random wrong terms from the same set. Both modes can
-show the question or the answer first, limit themselves to one section, and
-start in the saved section order; the Shuffle switch makes a random deck. A quiz
-needs four cards with different answers; the button stays disabled and says why
-until the set has them.
+side and files it away to the next card. **Quiz** opens a short setup screen:
+choose all cards or one section, show the question or the answer first, keep the
+saved order or shuffle, and take the three wrong answers from the whole set or
+only from the card's own section. Then click **Start quiz**. A quiz asks each
+card once. Leaving a running quiz, switching to Flip, or restarting asks first,
+because the score and answers would be lost. At the end, study all the cards
+again or retry only the terms missed. A quiz needs four different answers in the
+chosen source; the button stays disabled and says why until the set has them.
 
 **Focus** — pomodoro/break timer, task attachment, session log, daily total.
 

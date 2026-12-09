@@ -267,7 +267,7 @@ function SetDetail({
           title={
             quizReady
               ? "Take a multiple-choice quiz"
-              : "A quiz needs four cards with different answers"
+              : "A quiz needs four different answers"
           }
         >
           <ListChecks size={12} /> Quiz
@@ -276,8 +276,8 @@ function SetDetail({
 
       {ready.length > 0 && !quizReady && (
         <div className="fc-hint-line">
-          A quiz needs four cards with different answers. Flip through this set
-          instead, or add more cards.
+          A quiz needs four different answers. Flip through this set instead,
+          or add more cards.
         </div>
       )}
 

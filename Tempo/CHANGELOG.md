@@ -6,6 +6,8 @@ number is kept in `package.json`, `src-tauri/tauri.conf.json` and
 
 ## Unreleased
 
+## 0.7.0 — 2026-12-09
+
 ### Added
 
 - **Flashcards**: create a set for one subject, split it into sections, and
@@ -17,11 +19,12 @@ number is kept in `package.json`, `src-tauri/tauri.conf.json` and
   sections, or focus the grip and use the arrow keys. In-order study follows the
   saved section order. **Study** sits at the top
   of the editor. Study in **Flip** mode, where a stack of cards turns the top
-  card and files it away, or take a **Quiz** with the correct answer and three
-  random wrong terms from the same set. Either mode can show the question or the
-  answer first, limit itself to one section, and start in the saved section
-  order. The Shuffle switch makes a random deck. Sets and cards are included in
-  JSON backups and folder sync.
+  card and files it away. **Quiz** opens a setup screen for the card scope, the
+  prompt side, the order and whether the three wrong answers come from the whole
+  set or only from the card's section. Then start the quiz. Leaving a running
+  quiz, switching to Flip or restarting asks before it throws the score away.
+  Results offer a fresh run or a retry of only the missed terms. Sets and cards
+  are included in JSON backups and folder sync.
 - The manager now records a one-sentence reason for each action and shows it
   in Activity, instead of a generic label. Every write tool requires that line
   from the model; older proposals keep their existing rationale.

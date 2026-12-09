@@ -4,6 +4,8 @@ import type { Flashcard, FlashcardSection } from "../types";
 export type FlashcardDirection = "question-first" | "answer-first";
 /** Flip through the deck, or answer one of four choices. */
 export type FlashcardMode = "flip" | "quiz";
+/** Where a quiz finds wrong answers: the whole set, or the card's own topic. */
+export type QuizChoiceSource = "set" | "topic";
 
 /** A quiz needs the right answer plus three different wrong ones. */
 export const MIN_QUIZ_ANSWERS = 4;
@@ -166,10 +168,41 @@ export function shuffle<T>(items: readonly T[], random: () => number = Math.rand
 }
 
 /**
+ * Cards that may supply wrong answers for one card. A topic is the card's
+ * section; cards outside every section form their own topic. "Set" uses every
+ * ready card, even when the quiz itself only asks about one section.
+ */
+export function quizChoicePool(
+  card: Flashcard,
+  setCards: readonly Flashcard[],
+  source: QuizChoiceSource,
+): Flashcard[] {
+  if (source === "set") return [...setCards];
+  return setCards.filter((other) => other.sectionId === card.sectionId);
+}
+
+/**
+ * True when every card in the quiz scope can get one right answer and three
+ * different wrong ones from the chosen source. Same-topic quizzes need four
+ * different answers in each topic, not only across the whole set.
+ */
+export function canQuizFrom(
+  scopeCards: readonly Flashcard[],
+  setCards: readonly Flashcard[],
+  direction: FlashcardDirection = "question-first",
+  source: QuizChoiceSource = "set",
+): boolean {
+  if (scopeCards.length === 0) return false;
+  return scopeCards.every((card) =>
+    isQuizReady(quizChoicePool(card, setCards, source), direction),
+  );
+}
+
+/**
  * Build one multiple-choice question: the right answer plus three wrong ones
- * from the same deck. Wrong answers must differ from the right one and from
+ * from the choice pool. Wrong answers must differ from the right one and from
  * each other, or a question would have more than one correct choice.
- * Returns null when the deck cannot supply three different wrong answers.
+ * Returns null when the pool cannot supply three different wrong answers.
  */
 export function buildQuizQuestion(
   card: Flashcard,

@@ -31,6 +31,7 @@ describe("study defaults", () => {
       sectionId: null,
       direction: "question-first",
       shuffle: false,
+      quizChoices: "set",
     });
   });
 
@@ -43,11 +44,23 @@ describe("study defaults", () => {
       mode: "quiz",
       sectionId: "section_1",
       shuffle: true,
+      quizChoices: "set",
     });
 
     useUI.getState().closeStudy();
     useUI.getState().openStudy("set_3");
     expect(useUI.getState().study?.shuffle).toBe(false);
+    expect(useUI.getState().study?.quizChoices).toBe("set");
+  });
+
+  it("keeps an answer-source choice while the quiz session is open", () => {
+    useUI.getState().openStudy("set_1", "quiz");
+    useUI.getState().setStudyQuizChoices("topic");
+    expect(useUI.getState().study?.quizChoices).toBe("topic");
+
+    useUI.getState().closeStudy();
+    useUI.getState().openStudy("set_2", "quiz");
+    expect(useUI.getState().study?.quizChoices).toBe("set");
   });
 });
 

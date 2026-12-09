@@ -3,12 +3,14 @@ import type { Flashcard } from "../types";
 import {
   answerOf,
   buildQuizQuestion,
+  canQuizFrom,
   deckCards,
   isCardReady,
   isQuizReady,
   moveCardPlacements,
   moveSectionOrder,
   questionOf,
+  quizChoicePool,
   quizPercent,
   shuffle,
   sideLabels,
@@ -216,6 +218,99 @@ describe("quiz choices", () => {
     const question = buildQuizQuestion(pool[0], duplicate, "question-first", () => 0.5);
     expect(question).not.toBeNull();
     expect(new Set(question!.options.map((option) => option.label)).size).toBe(4);
+  });
+});
+
+describe("quiz answer sources", () => {
+  const sectioned = [
+    card("a", "Mitochondria", "Powerhouse of the cell", { sectionId: "cells" }),
+    card("b", "Ribosome", "Builds proteins", { sectionId: "cells" }),
+    card("c", "Nucleus", "Holds the DNA", { sectionId: "cells" }),
+    card("d", "Vacuole", "Stores water", { sectionId: "cells" }),
+    card("e", "Chloroplast", "Captures light", { sectionId: "plants" }),
+    card("f", "Root", "Takes in water", { sectionId: "plants" }),
+    card("g", "Stem", "Supports the plant", { sectionId: "plants" }),
+    card("h", "Leaf", "Makes food", { sectionId: "plants" }),
+    card("i", "Loose", "No section", { sectionId: null }),
+  ];
+
+  it("uses every ready card for a whole-set quiz", () => {
+    expect(quizChoicePool(sectioned[0], sectioned, "set")).toHaveLength(sectioned.length);
+  });
+
+  it("uses only the same section for a topic quiz", () => {
+    expect(quizChoicePool(sectioned[0], sectioned, "topic").map((row) => row.id)).toEqual([
+      "a",
+      "b",
+      "c",
+      "d",
+    ]);
+    expect(quizChoicePool(sectioned[4], sectioned, "topic").map((row) => row.id)).toEqual([
+      "e",
+      "f",
+      "g",
+      "h",
+    ]);
+  });
+
+  it("treats cards outside every section as one topic", () => {
+    expect(
+      quizChoicePool(sectioned[8], sectioned, "topic").map((row) => row.id),
+    ).toEqual(["i"]);
+  });
+
+  it("allows a small scope when the whole set has enough answers", () => {
+    expect(canQuizFrom(sectioned.slice(0, 3), sectioned, "question-first", "set")).toBe(
+      true,
+    );
+    expect(
+      canQuizFrom(sectioned.slice(0, 3), sectioned, "question-first", "topic"),
+    ).toBe(true);
+    expect(
+      canQuizFrom([sectioned[8]], sectioned, "question-first", "topic"),
+    ).toBe(false);
+  });
+
+  it("allows same-topic choices when each topic has four answers", () => {
+    expect(canQuizFrom(sectioned.slice(0, 4), sectioned, "question-first", "topic")).toBe(
+      true,
+    );
+    expect(canQuizFrom(sectioned.slice(4, 8), sectioned, "question-first", "topic")).toBe(
+      true,
+    );
+  });
+
+  it("checks every topic in an all-cards scope", () => {
+    expect(
+      canQuizFrom(sectioned, sectioned, "question-first", "topic"),
+    ).toBe(false);
+    expect(canQuizFrom(sectioned, sectioned, "question-first", "set")).toBe(true);
+  });
+
+  it("rechecks the four answers when the prompt side changes", () => {
+    const repeatedTerms = [
+      card("a", "Same", "Alpha"),
+      card("b", "Same", "Beta"),
+      card("c", "Same", "Gamma"),
+      card("d", "Same", "Delta"),
+    ];
+    expect(canQuizFrom(repeatedTerms, repeatedTerms, "question-first", "set")).toBe(
+      true,
+    );
+    expect(canQuizFrom(repeatedTerms, repeatedTerms, "answer-first", "set")).toBe(
+      false,
+    );
+  });
+
+  it("builds wrong choices from the chosen pool", () => {
+    const question = buildQuizQuestion(
+      sectioned[0],
+      quizChoicePool(sectioned[0], sectioned, "topic"),
+      "question-first",
+      () => 0.5,
+    );
+    expect(question).not.toBeNull();
+    expect(question!.options.map((option) => option.label)).not.toContain("Captures light");
   });
 });
 

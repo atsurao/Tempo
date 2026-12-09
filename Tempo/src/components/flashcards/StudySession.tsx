@@ -20,13 +20,16 @@ import { useFlashcards, useFlashcardSets } from "../../db/hooks";
 import {
   answerOf,
   buildQuizQuestion,
+  canQuizFrom,
   deckCards,
   isQuizReady,
   questionOf,
+  quizChoicePool,
   quizPercent,
   shuffle,
   sideLabels,
   studyCards,
+  type QuizChoiceSource,
   type QuizOption,
   type QuizQuestion,
 } from "../../lib/flashcards";
@@ -34,10 +37,12 @@ import { useUI } from "../../store/ui";
 import { Select } from "../ui/Select";
 import { Switch } from "../ui/Switch";
 
+type QuizPhase = "setup" | "run" | "results";
+
 /**
  * A study session fills the window: a deck of stacked cards that flips and
- * files away, or a multiple-choice quiz. The side shown first, the mode, the
- * section and the order can all be changed without leaving the session.
+ * files away, or a multiple-choice quiz. A quiz starts on a settings screen;
+ * its run keeps the chosen scope and answer source.
  */
 export function StudySession() {
   const study = useUI((s) => s.study);
@@ -46,6 +51,8 @@ export function StudySession() {
   const setStudyDirection = useUI((s) => s.setStudyDirection);
   const setStudySection = useUI((s) => s.setStudySection);
   const setStudyShuffle = useUI((s) => s.setStudyShuffle);
+  const setStudyQuizChoices = useUI((s) => s.setStudyQuizChoices);
+  const askConfirm = useUI((s) => s.askConfirm);
   const sets = useFlashcardSets();
   const allCards = useFlashcards();
 
@@ -56,6 +63,10 @@ export function StudySession() {
   const pool = useMemo(
     () => (study && set ? studyCards(allCards, set.id, study.sectionId) : []),
     [allCards, set, study],
+  );
+  const setReady = useMemo(
+    () => (set ? studyCards(allCards, set.id) : []),
+    [allCards, set],
   );
   const poolKey = pool.map((card) => card.id).join("|");
   // The section order is part of the key: dragging a section heading restarts
@@ -71,6 +82,8 @@ export function StudySession() {
   const [correctCount, setCorrectCount] = useState(0);
   const [answeredCount, setAnsweredCount] = useState(0);
   const [done, setDone] = useState(false);
+  const [quizPhase, setQuizPhase] = useState<QuizPhase>("setup");
+  const [missedIds, setMissedIds] = useState<string[]>([]);
   const [seed, setSeed] = useState(0);
   const leaveTimer = useRef<number | null>(null);
 
@@ -84,12 +97,32 @@ export function StudySession() {
     return (id ? pool.find((card) => card.id === id) : undefined) ?? null;
   }, [deck, index, pool]);
 
-  /** One question per card, built from the whole scope as its wrong answers. */
+  const isQuiz = study?.mode === "quiz";
+  const direction = study?.direction ?? "question-first";
+  const quizChoices: QuizChoiceSource = study?.quizChoices ?? "set";
+  const quizReady = isQuizReady(setReady, direction);
+  const topicReady = canQuizFrom(pool, setReady, direction, "topic");
+  const setupReady = canQuizFrom(pool, setReady, direction, quizChoices);
+
+  /** One question per card, with wrong answers from the chosen source. */
   const question = useMemo<QuizQuestion | null>(() => {
-    if (study?.mode !== "quiz" || !current) return null;
-    return buildQuizQuestion(current, pool, study.direction);
+    if (study?.mode !== "quiz" || quizPhase !== "run" || !current) return null;
+    return buildQuizQuestion(
+      current,
+      quizChoicePool(current, setReady, quizChoices),
+      direction,
+    );
     // poolKey restarts the question when cards join or leave the scope.
-  }, [current, pool, poolKey, seed, study?.mode, study?.direction]);
+  }, [
+    current,
+    setReady,
+    poolKey,
+    seed,
+    study?.mode,
+    direction,
+    quizChoices,
+    quizPhase,
+  ]);
 
   /** A new deck, section, side, order or restart starts a clean run. */
   useEffect(() => {
@@ -103,7 +136,9 @@ export function StudySession() {
     setAnsweredCard(null);
     setCorrectCount(0);
     setAnsweredCount(0);
+    setMissedIds([]);
     setDone(false);
+    setQuizPhase("setup");
     if (leaveTimer.current != null) {
       window.clearTimeout(leaveTimer.current);
       leaveTimer.current = null;
@@ -124,7 +159,7 @@ export function StudySession() {
   useEffect(() => {
     setAnswered(null);
     setAnsweredCard(null);
-  }, [current?.id, study?.mode, study?.direction, seed, poolKey]);
+  }, [current?.id, study?.mode, study?.direction, seed, poolKey, quizPhase]);
 
   useEffect(
     () => () => {
@@ -133,15 +168,91 @@ export function StudySession() {
     [],
   );
 
-  const isQuiz = study?.mode === "quiz";
-  const quizReady = isQuizReady(pool, study?.direction ?? "question-first");
   const hasAnswered = answered != null && answeredCard === current?.id;
 
-  const restart = () => setSeed((value) => value + 1);
+  const resetRun = () => {
+    setIndex(0);
+    setFlipped(false);
+    setLeaving(null);
+    setAnswered(null);
+    setAnsweredCard(null);
+    setCorrectCount(0);
+    setAnsweredCount(0);
+    setDone(false);
+    setMissedIds([]);
+    if (leaveTimer.current != null) {
+      window.clearTimeout(leaveTimer.current);
+      leaveTimer.current = null;
+    }
+  };
+
+  /** Start a quiz with every card in scope, or only the ids given. */
+  const startQuiz = (onlyIds?: readonly string[]) => {
+    if (!study) return;
+    const ids =
+      onlyIds && onlyIds.length > 0
+        ? [...onlyIds]
+        : deckCards(pool, set?.sections ?? []).map((card) => card.id);
+    const next = onlyIds && onlyIds.length > 0 ? ids : study.shuffle ? shuffle(ids) : ids;
+    setOrder(next);
+    resetRun();
+    setQuizPhase("run");
+  };
 
   const changeMode = (mode: "flip" | "quiz") => {
     setStudyMode(mode);
+    setQuizPhase("setup");
     setSeed((value) => value + 1);
+  };
+
+  const requestModeChange = (mode: "flip" | "quiz") => {
+    if (mode === study?.mode) return;
+    if (mode === "flip" && isQuiz && quizPhase === "run") {
+      askConfirm({
+        title: "Leave this quiz?",
+        body: "Your score and answers will be lost. You can start the quiz again from the set.",
+        confirmLabel: "Switch to flip",
+        danger: true,
+        focusCancel: true,
+        onConfirm: () => changeMode("flip"),
+      });
+      return;
+    }
+    changeMode(mode);
+  };
+
+  const requestClose = () => {
+    if (isQuiz && quizPhase === "run") {
+      askConfirm({
+        title: "Leave this quiz?",
+        body: "Your score and answers will be lost. You can start a new quiz from the set.",
+        confirmLabel: "Leave quiz",
+        danger: true,
+        focusCancel: true,
+        onConfirm: closeStudy,
+      });
+      return;
+    }
+    closeStudy();
+  };
+
+  const restart = () => {
+    if (!isQuiz) {
+      setSeed((value) => value + 1);
+      return;
+    }
+    if (quizPhase === "run") {
+      askConfirm({
+        title: "Restart this quiz?",
+        body: "Your score and answers will be lost. The same quiz settings will be used.",
+        confirmLabel: "Restart",
+        danger: true,
+        focusCancel: true,
+        onConfirm: () => startQuiz(),
+      });
+      return;
+    }
+    startQuiz();
   };
 
   const flipDirection = () => {
@@ -152,11 +263,15 @@ export function StudySession() {
   };
 
   const choose = (option: QuizOption) => {
-    if (hasAnswered) return;
+    if (hasAnswered || !current) return;
     setAnswered(option);
-    setAnsweredCard(current?.id ?? null);
+    setAnsweredCard(current.id);
     setAnsweredCount((value) => value + 1);
-    if (option.correct) setCorrectCount((value) => value + 1);
+    if (option.correct) {
+      setCorrectCount((value) => value + 1);
+    } else {
+      setMissedIds((ids) => (ids.includes(current.id) ? ids : [...ids, current.id]));
+    }
   };
 
   const next = () => {
@@ -178,7 +293,7 @@ export function StudySession() {
     }
     if (!hasAnswered) return;
     if (index >= total - 1) {
-      setDone(true);
+      setQuizPhase("results");
       return;
     }
     setIndex(index + 1);
@@ -200,7 +315,15 @@ export function StudySession() {
         !!target &&
         (target.isContentEditable ||
           target.closest("input, textarea, select, [contenteditable='true']") != null);
+
+      if (event.key === "Escape") {
+        if (useUI.getState().confirm) return;
+        event.preventDefault();
+        requestClose();
+        return;
+      }
       if (typing) return;
+      if (isQuiz && quizPhase !== "run") return;
 
       if (event.key === "ArrowRight") {
         event.preventDefault();
@@ -232,10 +355,21 @@ export function StudySession() {
   const scopeName = study.sectionId
     ? set?.sections.find((section) => section.id === study.sectionId)?.name ?? "Section"
     : "All cards";
-  const labels = sideLabels(study.direction);
-  const step = done ? "Done" : `${Math.min(index + 1, total)} / ${total}`;
-  const progress = done ? 100 : total === 0 ? 0 : (index / total) * 100;
-  const showStep = !(isQuiz && !quizReady);
+  const labels = sideLabels(direction);
+  const settingUp = isQuiz && quizPhase === "setup";
+  const showingResults = isQuiz && quizPhase === "results";
+  const step = showingResults || done ? "Done" : `${Math.min(index + 1, total)} / ${total}`;
+  const progress = settingUp
+    ? 0
+    : showingResults || done
+      ? 100
+      : total === 0
+        ? 0
+        : (index / total) * 100;
+  const showStep = !settingUp && !(isQuiz && !quizReady);
+  const scopeLabel = `${pool.length} ${pool.length === 1 ? "question" : "questions"}`;
+  const sourceLabel =
+    quizChoices === "set" ? "choices from the whole set" : "choices from each topic";
 
   return (
     <div
@@ -247,7 +381,7 @@ export function StudySession() {
       <header className="fc-study-head">
         <button
           className="icon-btn"
-          onClick={closeStudy}
+          onClick={requestClose}
           aria-label="Close study"
           title="Close (Esc)"
         >
@@ -256,83 +390,109 @@ export function StudySession() {
         <div className="fc-study-titles">
           <span className="fc-study-title">{set?.title ?? "Flashcards"}</span>
           <span className="fc-study-sub">
-            {isQuiz ? "Multiple choice" : "Flip through"} · {scopeName}
+            {isQuiz
+              ? settingUp
+                ? "Quiz setup"
+                : showingResults
+                  ? "Quiz results"
+                  : "Multiple choice"
+              : "Flip through"}{" "}
+            · {scopeName}
           </span>
         </div>
         {showStep && <span className="fc-study-step">{step}</span>}
       </header>
 
-      <div className="fc-study-controls">
-        <div className="seg" role="group" aria-label="Study mode">
-          <button
-            data-active={!isQuiz}
-            aria-pressed={!isQuiz}
-            onClick={() => changeMode("flip")}
-          >
-            <Layers size={11} /> Flip
-          </button>
-          <button
-            data-active={isQuiz}
-            aria-pressed={isQuiz}
-            onClick={() => changeMode("quiz")}
-          >
-            <ListChecks size={11} /> Quiz
-          </button>
+      {!settingUp && !showingResults && (
+        <div className="fc-study-controls">
+          <div className="seg" role="group" aria-label="Study mode">
+            <button
+              data-active={!isQuiz}
+              aria-pressed={!isQuiz}
+              onClick={() => requestModeChange("flip")}
+            >
+              <Layers size={11} /> Flip
+            </button>
+            <button
+              data-active={isQuiz}
+              aria-pressed={isQuiz}
+              onClick={() => requestModeChange("quiz")}
+            >
+              <ListChecks size={11} /> Quiz
+            </button>
+          </div>
+
+          {isQuiz ? (
+            <>
+              <span className="fc-quiz-run-label">{scopeName}</span>
+              <div className="spacer" />
+              {answeredCount > 0 && (
+                <span className="fc-score">{correctCount} correct</span>
+              )}
+              <button
+                className="icon-btn"
+                onClick={restart}
+                title="Start this quiz again"
+                aria-label="Start this quiz again"
+              >
+                <RotateCcw size={13} />
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                className="btn sm fc-dir-btn"
+                onClick={flipDirection}
+                title={
+                  study.direction === "question-first"
+                    ? "Showing the question first · click to show the answer first"
+                    : "Showing the answer first · click to show the question first"
+                }
+              >
+                <ArrowLeftRight size={12} />
+                {study.direction === "question-first" ? "Question first" : "Answer first"}
+              </button>
+
+              {set && set.sections.length > 0 && (
+                <Select
+                  value={study.sectionId ?? ""}
+                  ariaLabel="Section to study"
+                  className="fc-scope-select"
+                  options={[
+                    { value: "", label: "All cards" },
+                    ...set.sections.map((section) => ({
+                      value: section.id,
+                      label: section.name,
+                    })),
+                  ]}
+                  onChange={(value) => setStudySection(value || null)}
+                />
+              )}
+
+              <div className="spacer" />
+              <div
+                className="fc-order"
+                title="Shuffle the deck or keep the list and section order. Changing it starts the deck again."
+              >
+                <span>Shuffle</span>
+                <Switch
+                  checked={study.shuffle}
+                  label="Shuffle the deck"
+                  onChange={setStudyShuffle}
+                />
+              </div>
+              <button
+                className="icon-btn"
+                onClick={restart}
+                title="Start again"
+                aria-label="Start again"
+              >
+                <RotateCcw size={13} />
+              </button>
+            </>
+          )}
         </div>
-
-        <button
-          className="btn sm fc-dir-btn"
-          onClick={flipDirection}
-          title={
-            study.direction === "question-first"
-              ? "Showing the question first · click to show the answer first"
-              : "Showing the answer first · click to show the question first"
-          }
-        >
-          <ArrowLeftRight size={12} />
-          {study.direction === "question-first" ? "Question first" : "Answer first"}
-        </button>
-
-        {set && set.sections.length > 0 && (
-          <Select
-            value={study.sectionId ?? ""}
-            ariaLabel="Section to study"
-            className="fc-scope-select"
-            options={[
-              { value: "", label: "All cards" },
-              ...set.sections.map((section) => ({
-                value: section.id,
-                label: section.name,
-              })),
-            ]}
-            onChange={(value) => setStudySection(value || null)}
-          />
-        )}
-
-        <div className="spacer" />
-        {isQuiz && answeredCount > 0 && (
-          <span className="fc-score">{correctCount} correct</span>
-        )}
-        <div
-          className="fc-order"
-          title="Shuffle the deck or keep the list and section order. Changing it starts the deck again."
-        >
-          <span>Shuffle</span>
-          <Switch
-            checked={study.shuffle}
-            label="Shuffle the deck"
-            onChange={setStudyShuffle}
-          />
-        </div>
-        <button
-          className="icon-btn"
-          onClick={restart}
-          title="Start again"
-          aria-label="Start again"
-        >
-          <RotateCcw size={13} />
-        </button>
-      </div>
+      )}
 
       <div className="fc-study-stage">
         {!set ? (
@@ -341,7 +501,7 @@ export function StudySession() {
             title="This set is no longer here"
             body="It was deleted, or it belongs to a workspace this device has left."
             onAgain={null}
-            onClose={closeStudy}
+            onClose={requestClose}
           />
         ) : total === 0 ? (
           <DonePanel
@@ -353,22 +513,178 @@ export function StudySession() {
                 : "A card needs both a question and an answer before it joins the deck."
             }
             onAgain={null}
-            onClose={closeStudy}
+            onClose={requestClose}
           />
-        ) : done ? (
+        ) : settingUp ? (
+          <div className="fc-quiz-setup">
+            <div className="fc-quiz-setup-head">
+              <span className="fc-quiz-setup-mark" aria-hidden>
+                <ListChecks size={20} />
+              </span>
+              <div>
+                <h2>Set up your quiz</h2>
+                <p>
+                  Choose how the questions work. You can retry the terms you miss
+                  when the quiz ends.
+                </p>
+              </div>
+            </div>
+
+            <div className="fc-quiz-settings">
+              <div className="fc-quiz-setting">
+                <span className="fc-quiz-setting-label">Cards</span>
+                <div className="fc-quiz-setting-control">
+                  {set.sections.length > 0 ? (
+                    <select
+                      className="input fc-quiz-scope"
+                      value={study.sectionId ?? ""}
+                      aria-label="Cards to include in the quiz"
+                      onChange={(event) => setStudySection(event.target.value || null)}
+                    >
+                      <option value="">All {setReady.length} cards</option>
+                      {set.sections.map((section) => (
+                        <option key={section.id} value={section.id}>
+                          {section.name}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <span className="fc-quiz-value">All {setReady.length} cards</span>
+                  )}
+                </div>
+              </div>
+
+              <div className="fc-quiz-setting">
+                <span className="fc-quiz-setting-label">Show first</span>
+                <div className="seg fc-quiz-seg" role="group" aria-label="Quiz prompt side">
+                  <button
+                    type="button"
+                    data-active={direction === "question-first"}
+                    aria-pressed={direction === "question-first"}
+                    onClick={() => setStudyDirection("question-first")}
+                  >
+                    Question
+                  </button>
+                  <button
+                    type="button"
+                    data-active={direction === "answer-first"}
+                    aria-pressed={direction === "answer-first"}
+                    onClick={() => setStudyDirection("answer-first")}
+                  >
+                    Answer
+                  </button>
+                </div>
+              </div>
+
+              <div className="fc-quiz-setting">
+                <span className="fc-quiz-setting-label">Order</span>
+                <div className="seg fc-quiz-seg" role="group" aria-label="Quiz card order">
+                  <button
+                    type="button"
+                    data-active={!study.shuffle}
+                    aria-pressed={!study.shuffle}
+                    onClick={() => setStudyShuffle(false)}
+                  >
+                    In order
+                  </button>
+                  <button
+                    type="button"
+                    data-active={study.shuffle}
+                    aria-pressed={study.shuffle}
+                    onClick={() => setStudyShuffle(true)}
+                  >
+                    Shuffle
+                  </button>
+                </div>
+              </div>
+
+              <div className="fc-quiz-setting fc-quiz-setting-wide">
+                <span className="fc-quiz-setting-label">Answer choices</span>
+                <div
+                  className="fc-quiz-source"
+                  role="group"
+                  aria-label="Where wrong answer choices come from"
+                >
+                  <button
+                    type="button"
+                    className="fc-quiz-source-btn"
+                    data-active={quizChoices === "set"}
+                    aria-pressed={quizChoices === "set"}
+                    onClick={() => setStudyQuizChoices("set")}
+                  >
+                    <span className="fc-quiz-source-title">Whole set</span>
+                    <span className="fc-quiz-source-hint">
+                      Wrong answers can come from any card in this set.
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className="fc-quiz-source-btn"
+                    data-active={quizChoices === "topic"}
+                    aria-pressed={quizChoices === "topic"}
+                    disabled={!topicReady && quizChoices !== "topic"}
+                    title={
+                      topicReady
+                        ? "Wrong answers come only from the same section."
+                        : "One or more topics do not have four different answers."
+                    }
+                    onClick={() => setStudyQuizChoices("topic")}
+                  >
+                    <span className="fc-quiz-source-title">Same topic</span>
+                    <span className="fc-quiz-source-hint">
+                      Wrong answers come only from the same section.
+                    </span>
+                  </button>
+                </div>
+                {!topicReady && setupReady && (
+                  <p className="fc-quiz-note">
+                    Same-topic choices need four different answers in every
+                    section. Choose the whole set, or quiz one larger section.
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {!setupReady && quizChoices === "set" && (
+              <p className="fc-quiz-note fc-quiz-setup-warning">
+                This setup needs four different answers. Choose another side or
+                section, add cards, or use same-topic choices where they work.
+              </p>
+            )}
+
+            <div className="fc-quiz-setup-foot">
+              <span className="fc-quiz-summary">
+                {scopeLabel} · {direction === "question-first" ? "question first" : "answer first"} ·{" "}
+                {study.shuffle ? "shuffled" : "in order"} · {sourceLabel}
+              </span>
+              <button
+                className="btn primary"
+                onClick={() => startQuiz()}
+                disabled={!setupReady}
+                autoFocus
+              >
+                Start quiz <ChevronRight size={12} />
+              </button>
+            </div>
+          </div>
+        ) : showingResults ? (
           <DonePanel
-            icon={isQuiz ? <Trophy size={26} /> : <Layers size={26} />}
-            title={isQuiz ? "Quiz complete" : "Deck finished"}
-            body={
-              isQuiz
-                ? `${correctCount} of ${answeredCount} correct · ${quizPercent(
-                    correctCount,
-                    answeredCount,
-                  )}%`
-                : `You went through all ${total} ${total === 1 ? "card" : "cards"}.`
-            }
-            onAgain={restart}
-            onClose={closeStudy}
+            icon={<Trophy size={26} />}
+            title="Quiz complete"
+            body={`${correctCount} of ${answeredCount} correct · ${quizPercent(
+              correctCount,
+              answeredCount,
+            )}%${
+              missedIds.length > 0
+                ? ` · ${missedIds.length} ${
+                    missedIds.length === 1 ? "term" : "terms"
+                  } missed`
+                : " · a perfect round"
+            }`}
+            onAgain={() => startQuiz()}
+            onRetryMissed={missedIds.length > 0 ? () => startQuiz(missedIds) : null}
+            missedCount={missedIds.length}
+            onClose={requestClose}
           />
         ) : isQuiz && !quizReady ? (
           <div className="fc-quiz">
@@ -377,19 +693,29 @@ export function StudySession() {
               <strong>A quiz needs four different answers</strong>
               <p>
                 This {study.sectionId ? "section" : "set"} does not have four
-                cards with different answers yet. Add a few more cards, or flip
-                through them instead.
+                different answers yet. Add a few more cards, or flip through
+                them instead.
               </p>
               <button className="btn sm primary" onClick={() => changeMode("flip")}>
                 <Layers size={11} /> Flip instead
               </button>
             </div>
           </div>
+        ) : done ? (
+          <DonePanel
+            icon={<Layers size={26} />}
+            title="Deck finished"
+            body={`You went through all ${total} ${total === 1 ? "card" : "cards"}.`}
+            onAgain={() => setSeed((value) => value + 1)}
+            onClose={requestClose}
+          />
         ) : isQuiz ? (
           <div className="fc-quiz">
             <div className="fc-quiz-card">
               <span className="fc-face-label">{labels.front}</span>
-              <span className="fc-quiz-prompt">{question?.prompt ?? questionOf(current!, study.direction)}</span>
+              <span className="fc-quiz-prompt">
+                {question?.prompt ?? (current ? questionOf(current, direction) : "")}
+              </span>
             </div>
 
             {question ? (
@@ -444,7 +770,13 @@ export function StudySession() {
             ) : (
               <div className="fc-quiz-blocked">
                 <strong>This deck cannot make a question</strong>
-                <p>The cards in this section share too many answers. Try another section.</p>
+                <p>
+                  The cards in this topic share too many answers. Try the whole set,
+                  or another section.
+                </p>
+                <button className="btn sm" onClick={() => setQuizPhase("setup")}>
+                  Change quiz settings
+                </button>
               </div>
             )}
           </div>
@@ -465,7 +797,7 @@ export function StudySession() {
                   >
                     <FlipCard
                       card={card}
-                      direction={study.direction}
+                      direction={direction}
                       flipped={depth === 0 && flipped}
                       inactive={depth !== 0}
                       onFlip={() => {
@@ -478,7 +810,7 @@ export function StudySession() {
                 <div className="fc-slot fc-file-out" data-depth={0} aria-hidden="true">
                   <FlipCard
                     card={leaving.card}
-                    direction={study.direction}
+                    direction={direction}
                     flipped={leaving.flipped}
                     inactive
                     onFlip={() => undefined}
@@ -569,26 +901,41 @@ function DonePanel({
   title,
   body,
   onAgain,
+  onRetryMissed,
+  missedCount = 0,
   onClose,
 }: {
   icon: React.ReactNode;
   title: string;
   body: string;
   onAgain: (() => void) | null;
+  onRetryMissed?: (() => void) | null;
+  missedCount?: number;
   onClose: () => void;
 }) {
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    headingRef.current?.focus({ preventScroll: true });
+  }, [title]);
   return (
     <div className="fc-done">
       <span className="fc-done-icon">{icon}</span>
-      <h2>{title}</h2>
+      <h2 ref={headingRef} tabIndex={-1}>
+        {title}
+      </h2>
       <p>{body}</p>
       <div className="fc-done-actions">
-        {onAgain && (
-          <button className="btn" onClick={onAgain}>
-            <RotateCcw size={12} /> Study again
+        {onRetryMissed && missedCount > 0 && (
+          <button className="btn primary" onClick={onRetryMissed}>
+            <RotateCcw size={12} /> Retry {missedCount} missed
           </button>
         )}
-        <button className="btn primary" onClick={onClose}>
+        {onAgain && (
+          <button className={`btn${onRetryMissed ? "" : " primary"}`} onClick={onAgain}>
+            <RotateCcw size={12} /> {onRetryMissed ? "Study all again" : "Study again"}
+          </button>
+        )}
+        <button className={`btn${onAgain || onRetryMissed ? "" : " primary"}`} onClick={onClose}>
           Back to set
         </button>
       </div>

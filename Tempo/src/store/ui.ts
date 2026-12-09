@@ -10,7 +10,11 @@ import type {
   TimeBlock,
 } from "../types";
 import type { CollectionHighlight } from "../lib/collectionFocus";
-import type { FlashcardDirection, FlashcardMode } from "../lib/flashcards";
+import type {
+  FlashcardDirection,
+  FlashcardMode,
+  QuizChoiceSource,
+} from "../lib/flashcards";
 import { uid } from "../lib/id";
 import { addDays, addMonths, addWeeks, addYears, sod } from "../lib/date";
 import { POMODORO_PRESETS, pomodoroPreset } from "../lib/pomodoro";
@@ -46,6 +50,8 @@ export interface ConfirmRequest {
   body?: string;
   confirmLabel?: string;
   danger?: boolean;
+  /** Start on Cancel, so a destructive confirm needs a deliberate move. */
+  focusCancel?: boolean;
   onConfirm: () => void;
 }
 export type ProjectsMode = "list" | "board" | "gantt";
@@ -148,6 +154,8 @@ export interface StudyState {
   direction: FlashcardDirection;
   /** True shuffles the deck; false keeps the list and section order. */
   shuffle: boolean;
+  /** Whether quiz wrong answers come from the whole set or the same topic. */
+  quizChoices: QuizChoiceSource;
 }
 
 export interface Toast {
@@ -444,6 +452,7 @@ interface UIState {
   setStudyDirection: (direction: FlashcardDirection) => void;
   setStudySection: (sectionId: string | null) => void;
   setStudyShuffle: (shuffle: boolean) => void;
+  setStudyQuizChoices: (quizChoices: QuizChoiceSource) => void;
   openContextMenu: (menu: ContextMenuState) => void;
   closeContextMenu: () => void;
   openPostponeMenu: (taskId: string, x: number, y: number) => void;
@@ -784,6 +793,7 @@ export const useUI = create<UIState>()(
             direction: get().study?.direction ?? "question-first",
             // A new session opens in the saved section order. Shuffle is opt-in.
             shuffle: get().study?.shuffle ?? false,
+            quizChoices: get().study?.quizChoices ?? "set",
           },
         }),
       closeStudy: () => set({ study: null }),
@@ -795,6 +805,8 @@ export const useUI = create<UIState>()(
         set((s) => (s.study ? { study: { ...s.study, sectionId } } : {})),
       setStudyShuffle: (shuffle) =>
         set((s) => (s.study ? { study: { ...s.study, shuffle } } : {})),
+      setStudyQuizChoices: (quizChoices) =>
+        set((s) => (s.study ? { study: { ...s.study, quizChoices } } : {})),
       openContextMenu: (contextMenu) => set({ contextMenu }),
       closeContextMenu: () => set({ contextMenu: null }),
       openPostponeMenu: (taskId, x, y) => set({ postponeMenu: { taskId, x, y } }),

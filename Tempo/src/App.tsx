@@ -132,7 +132,8 @@ function useGlobalShortcuts() {
 
       if (e.key === "Escape") {
         if (state.settingsOpen) state.setSettingsOpen(false);
-        else if (state.study) state.closeStudy();
+        // The study session handles Escape itself, so a quiz can ask before
+        // its run and score are thrown away.
         else if (state.postponeMenu) state.closePostponeMenu();
         else if (state.scheduleOccurrence) state.setScheduleOccurrence(null);
         else if (state.breaksOverviewId) state.setBreaksOverview(null);
