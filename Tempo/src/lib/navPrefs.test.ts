@@ -6,6 +6,7 @@ import {
   cleanHidden,
   moveView,
   normalizeOrder,
+  openPaneKinds,
   reorderVisible,
   toggleBarView,
   visibleViews,
@@ -49,6 +50,16 @@ describe("cleanHidden", () => {
   it("keeps known views only, once each", () => {
     expect(cleanHidden(["notes", "notes", "nope"])).toEqual(["notes"]);
     expect(cleanHidden(undefined)).toEqual([]);
+  });
+});
+
+describe("openPaneKinds", () => {
+  it("collects every open pane, not only the focused one", () => {
+    const open = openPaneKinds([
+      { panes: [{ kind: "calendar" }] },
+      { panes: [{ kind: "tasks" }, { kind: "notes" }] },
+    ]);
+    expect([...open]).toEqual(["calendar", "tasks", "notes"]);
   });
 });
 

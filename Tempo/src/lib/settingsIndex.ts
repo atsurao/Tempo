@@ -221,6 +221,13 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
     keywords: "export import json file move device restore backup",
   },
   {
+    id: "data-ics-export",
+    category: "data",
+    label: "Calendar export",
+    description: "Save events as an .ics file for another calendar app.",
+    keywords: "ics ical export calendar events google apple outlook download",
+  },
+  {
     id: "data-ics",
     category: "data",
     label: "Calendar import",

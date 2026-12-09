@@ -26,6 +26,7 @@ import { VERSION_LABEL } from "../../lib/version";
 import { playSound } from "../../lib/sound";
 import { BackupSettings } from "./BackupSettings";
 import { PALETTE } from "../../types";
+import { IcsExport } from "./IcsExport";
 import { IcsImport } from "./IcsImport";
 import { BackupRestore } from "./BackupRestore";
 import { ResetData } from "./ResetData";
@@ -546,7 +547,7 @@ function DataPane() {
           tabs={[
             { id: "backups", label: "Backups" },
             { id: "restore", label: "Restore" },
-            { id: "import", label: "Import" },
+            { id: "import", label: "Calendar" },
             { id: "reset", label: "Reset" },
           ]}
         />
@@ -570,6 +571,7 @@ function DataPane() {
         data-mobile-panel="import"
         hidden={mobile && tab !== "import"}
       >
+        <IcsExport />
         <IcsImport />
       </div>
       <div

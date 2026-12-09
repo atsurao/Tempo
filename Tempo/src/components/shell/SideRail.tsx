@@ -1,4 +1,11 @@
-import { useEffect, useMemo, useState, type CSSProperties, type DragEvent } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type DragEvent,
+} from "react";
 import {
   CalendarClock,
   CalendarOff,
@@ -63,6 +70,7 @@ import { PALETTE, type Project, type Schedule, type WorkProject } from "../../ty
 import { eod, sod } from "../../lib/date";
 import { moveWithin, renumber } from "../../lib/order";
 import { navView } from "./navViews";
+import { openPaneKinds } from "../../lib/navPrefs";
 import { useViewDrag } from "../../store/viewDrag";
 
 type RowKind = "calendar" | "project" | "schedule";
@@ -80,7 +88,9 @@ export function SideRail() {
   const railOrder = useUI((s) => s.railOrder);
   const railHidden = useUI((s) => s.railHidden);
   const setRailOrder = useUI((s) => s.setRailOrder);
+  const toggleRailView = useUI((s) => s.toggleRailView);
   const activeView = useUI((s) => s.activeView);
+  const layout = useUI((s) => s.layout);
   const keepOverdue = useUI((s) => s.keepOverdue);
   const filterProjectId = useUI((s) => s.filterProjectId);
   const filterTagId = useUI((s) => s.filterTagId);
@@ -125,8 +135,43 @@ export function SideRail() {
   const [newWorkProjectName, setNewWorkProjectName] = useState("");
   const [resizeFrom, setResizeFrom] = useState<{ x: number; width: number } | null>(null);
   const [tagsOpen, setTagsOpen] = useState(false);
+  const [viewsOpen, setViewsOpen] = useState(false);
+  const viewsButtonRef = useRef<HTMLButtonElement>(null);
+  const viewsMenuRef = useRef<HTMLDivElement>(null);
 
   const tagUsage = useMemo(() => buildTagUsage(tags, items), [tags, items]);
+
+  // The menu is dismissed by a click elsewhere, or by Escape, like the other
+  // small rail menus.
+  useEffect(() => {
+    if (!viewsOpen) return;
+    const onDown = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (
+        viewsButtonRef.current?.contains(target) ||
+        viewsMenuRef.current?.contains(target)
+      ) {
+        return;
+      }
+      setViewsOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setViewsOpen(false);
+        viewsButtonRef.current?.focus();
+      }
+    };
+    window.addEventListener("pointerdown", onDown);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("pointerdown", onDown);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [viewsOpen]);
+
+  // Every pane in the workspace is open, not only the focused one. A split
+  // view highlights both rail items.
+  const openViews = useMemo(() => openPaneKinds(layout.columns), [layout.columns]);
 
   useEffect(() => {
     if (filterTagId) setTagsOpen(true);
@@ -390,10 +435,79 @@ export function SideRail() {
       style={{ width: collapsed ? undefined : railWidth }}
     >
       <div className="rail-head">
-        {!collapsed && <span className="rail-head-label">Views</span>}
+        {collapsed ? (
+          <button
+            ref={viewsButtonRef}
+            type="button"
+            className="icon-btn rail-views-icon"
+            onClick={() => setViewsOpen((open) => !open)}
+            title="Choose sidebar views"
+            aria-label="Choose sidebar views"
+            aria-controls="rail-views-menu"
+            aria-expanded={viewsOpen}
+          >
+            <Eye size={13} aria-hidden />
+          </button>
+        ) : (
+          <button
+            ref={viewsButtonRef}
+            type="button"
+            className="rail-head-label rail-views-btn"
+            onClick={() => setViewsOpen((open) => !open)}
+            title="Choose sidebar views"
+            aria-controls="rail-views-menu"
+            aria-expanded={viewsOpen}
+          >
+            Views
+            <ChevronDown size={11} aria-hidden />
+          </button>
+        )}
+
+        {viewsOpen && (
+          <div
+            ref={viewsMenuRef}
+            id="rail-views-menu"
+            className="rail-views-menu"
+            role="group"
+            aria-label="Sidebar views"
+          >
+            <div className="rail-views-head">Sidebar views</div>
+            {railOrder.map((id) => {
+              const def = navView(id);
+              if (!def) return null;
+              const Icon = def.icon;
+              const on = !railHidden.includes(id);
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  className="rail-views-row"
+                  aria-pressed={on}
+                  data-on={on}
+                  onClick={() => toggleRailView(id)}
+                >
+                  <Icon size={14} aria-hidden />
+                  <span className="rail-views-label">{def.label}</span>
+                  {on ? (
+                    <Eye size={13} className="rail-views-eye" aria-hidden />
+                  ) : (
+                    <EyeOff size={13} className="rail-views-eye" aria-hidden />
+                  )}
+                </button>
+              );
+            })}
+            <div className="rail-views-hint">
+              Hidden views stay in search. Drag the rail to change the order.
+            </div>
+          </div>
+        )}
+
         <button
           className="icon-btn rail-toggle"
-          onClick={toggleRail}
+          onClick={() => {
+            setViewsOpen(false);
+            toggleRail();
+          }}
           title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           aria-expanded={!collapsed}
@@ -424,7 +538,7 @@ export function SideRail() {
           <div key={key} className="rail-tip-wrap">
             <button
               className="rail-item"
-              data-active={activeView === key}
+              data-active={openViews.has(key)}
               data-dragging={dragIndex === index}
               data-drop={dropIndex === index && dragIndex !== index}
               draggable

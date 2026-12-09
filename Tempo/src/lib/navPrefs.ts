@@ -58,6 +58,13 @@ export function cleanHidden(hidden: readonly string[] | undefined): PaneKind[] {
   return [...new Set((hidden ?? []).filter(isViewId))];
 }
 
+/** Every kind that has a pane open, including both sides of a split. */
+export function openPaneKinds(
+  columns: readonly { panes: readonly { kind: PaneKind }[] }[],
+): Set<PaneKind> {
+  return new Set(columns.flatMap((column) => column.panes.map((pane) => pane.kind)));
+}
+
 /** The ids actually drawn, in their saved order. */
 export function visibleViews(
   order: readonly string[],

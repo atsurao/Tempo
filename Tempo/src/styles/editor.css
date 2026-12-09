@@ -894,6 +894,10 @@
   font-size: var(--fs-xs);
   margin: -6px 0 0 150px;
 }
+.ics-export-control {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
 
 /* navigation customization */
 .nav-custom {

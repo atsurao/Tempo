@@ -50,3 +50,14 @@ describe("study defaults", () => {
     expect(useUI.getState().study?.shuffle).toBe(false);
   });
 });
+
+describe("sidebar navigation", () => {
+  it("hides and restores a view", () => {
+    useUI.getState().resetNavigation();
+    expect(useUI.getState().railHidden).toEqual([]);
+    useUI.getState().toggleRailView("tasks");
+    expect(useUI.getState().railHidden).toEqual(["tasks"]);
+    useUI.getState().toggleRailView("tasks");
+    expect(useUI.getState().railHidden).toEqual([]);
+  });
+});

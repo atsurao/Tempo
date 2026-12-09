@@ -27,7 +27,11 @@ export function isIOS(): boolean {
  * anchors, so the file is written by the Rust side (into Downloads) and the
  * absolute path comes back. In a browser this falls back to a blob download.
  */
-export async function saveTextFile(contents: string, name: string): Promise<string | null> {
+export async function saveTextFile(
+  contents: string,
+  name: string,
+  mime = "application/json",
+): Promise<string | null> {
   if (inTauri()) {
     const { invoke } = await import("@tauri-apps/api/core");
     const path = await invoke<string>("save_export", { name, contents });
@@ -35,7 +39,7 @@ export async function saveTextFile(contents: string, name: string): Promise<stri
     // On My iPhone → Tempo, so let the caller name the file instead.
     return isIOS() ? null : path;
   }
-  const blob = new Blob([contents], { type: "application/json" });
+  const blob = new Blob([contents], { type: mime });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;

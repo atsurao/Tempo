@@ -344,7 +344,12 @@ for (const artifact of artifacts) {
   const isFile = statSync(artifact).isFile();
   const size = isFile ? ` (${(statSync(artifact).size / 1024 / 1024).toFixed(2)} MiB)` : "";
   console.log(`  ${show(artifact)}${size}`);
-  if (isFile) sums.push(`${sha256(artifact)}  ${artifact.split("/").pop()}`);
+  if (isFile) {
+    // Keep paths relative to the checksum file, so `shasum -c` works from the
+    // bundle directory even though the DMG sits in a subfolder.
+    const artifactName = relative(bundleDir, artifact).split("\\").join("/");
+    sums.push(`${sha256(artifact)}  ${artifactName}`);
+  }
 }
 
 const sumsPath = join(bundleDir, `SHA256SUMS-${version}.txt`);
@@ -362,6 +367,5 @@ Next, when the diff looks right:
   git push && git push --tags
 
 The tag runs the repository-level .github/workflows/release.yml, which builds all three platforms
-into a draft release. The bundles above are this machine's, unsigned and
-${process.platform === "darwin" ? "Apple Silicon only" : "for this platform only"}.
+into a draft release. The bundles above are this machine's${process.platform === "darwin" ? ", ad-hoc signed and Apple Silicon only" : ", for this platform only"}.
 `);
