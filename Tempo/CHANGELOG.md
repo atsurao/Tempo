@@ -8,6 +8,20 @@ number is kept in `package.json`, `src-tauri/tauri.conf.json` and
 
 ### Added
 
+- **Flashcards**: create a set for one subject, split it into sections, and
+  write each card as a question/answer pair in two columns. Open the set to read
+  the full list, or use the pencil to edit it in place. Sections show as headings;
+  drag a card by its handle to reorder the list or move it into a section, with a
+  finger on the phone as well as a mouse; the up/down arrows move a card one step
+  and can cross a section edge. Drag a section by its grip to reorder the
+  sections, or focus the grip and use the arrow keys. In-order study follows the
+  saved section order. **Study** sits at the top
+  of the editor. Study in **Flip** mode, where a stack of cards turns the top
+  card and files it away, or take a **Quiz** with the correct answer and three
+  random wrong terms from the same set. Either mode can show the question or the
+  answer first, limit itself to one section, and start in the saved section
+  order. The Shuffle switch makes a random deck. Sets and cards are included in
+  JSON backups and folder sync.
 - The manager now records a one-sentence reason for each action and shows it
   in Activity, instead of a generic label. Every write tool requires that line
   from the model; older proposals keep their existing rationale.
@@ -23,6 +37,8 @@ number is kept in `package.json`, `src-tauri/tauri.conf.json` and
 
 ### Changed
 
+- JSON backups and folder sync move to data version 8 to carry flashcard sets
+  and cards. Older backups and journals still import.
 - The manager now acts on the best reading of a request instead of asking:
   when a start or end time, duration or exact day is missing, it picks the
   most reasonable option from the calendar, free slots and known preferences

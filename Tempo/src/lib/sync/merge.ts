@@ -793,6 +793,7 @@ export function repairReferences(state: MergeState): RepairResult {
     workProjects: deletedIds(state, "workProjects"),
     members: deletedIds(state, "members"),
     habits: deletedIds(state, "habits"),
+    flashcardSets: deletedIds(state, "flashcardSets"),
   };
   const next = new Map(state);
   const changes: RepairChange[] = [];
@@ -871,6 +872,14 @@ export function repairReferences(state: MergeState): RepairResult {
       }
       case "habitCheckins": {
         if (typeof row.habitId === "string" && dead.habits.has(row.habitId)) deleted = true;
+        break;
+      }
+      case "flashcards": {
+        // A card cannot outlive its set. A missing section is left alone: the
+        // card keeps its two sides and the list shows it as no section.
+        if (typeof row.setId === "string" && dead.flashcardSets.has(row.setId)) {
+          deleted = true;
+        }
         break;
       }
       case "taskDependencies": {

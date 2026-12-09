@@ -6,6 +6,7 @@ import "./styles/shell.css";
 import "./styles/calendar.css";
 import "./styles/tasks.css";
 import "./styles/habits.css";
+import "./styles/flashcards.css";
 import "./styles/projects.css";
 import "./styles/goals.css";
 import "./styles/panels.css";

@@ -2,6 +2,8 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { useEffect, useState } from "react";
 import { db } from "./db";
 import type {
+  Flashcard,
+  FlashcardSet,
   FocusSession,
   Goal,
   Habit,
@@ -56,6 +58,14 @@ export function useHabits(): Habit[] {
 
 export function useHabitCheckins(): HabitCheckin[] {
   return useLiveQuery(() => db.habitCheckins.toArray(), []) ?? [];
+}
+
+export function useFlashcardSets(): FlashcardSet[] {
+  return useLiveQuery(() => db.flashcardSets.orderBy("order").toArray(), []) ?? [];
+}
+
+export function useFlashcards(): Flashcard[] {
+  return useLiveQuery(() => db.flashcards.toArray(), []) ?? [];
 }
 
 export function useWorkProjects(): WorkProject[] {

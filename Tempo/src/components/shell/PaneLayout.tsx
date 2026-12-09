@@ -5,6 +5,7 @@ import {
   Columns3,
   Flame,
   FolderKanban,
+  Layers,
   LayoutDashboard,
   List,
   ListTodo,
@@ -41,6 +42,7 @@ import { ProjectsPane } from "../projects/ProjectsPane";
 import { GoalsPane } from "../goals/GoalsPane";
 import { TodayPane } from "../today/TodayPane";
 import { NotesPane } from "../notes/NotesPane";
+import { FlashcardsPane } from "../flashcards/FlashcardsPane";
 import { FocusPane } from "../focus/FocusPane";
 import { WidgetsPane } from "../widgets/WidgetsPane";
 
@@ -62,6 +64,7 @@ const PANE_META: Record<PaneKind, { label: string; icon: typeof Sun }> = {
   projects: { label: "Projects", icon: FolderKanban },
   goals: { label: "Goals", icon: Target },
   notes: { label: "Notes", icon: StickyNote },
+  flashcards: { label: "Flashcards", icon: Layers },
   focus: { label: "Focus", icon: Timer },
 };
 
@@ -515,6 +518,7 @@ function PaneView({ pane, column }: { pane: PaneRef; column: Column }) {
       {pane.kind === "today" && <TodayPane />}
       {pane.kind === "widgets" && <WidgetsPane />}
       {pane.kind === "notes" && <NotesPane />}
+      {pane.kind === "flashcards" && <FlashcardsPane />}
       {pane.kind === "focus" && <FocusPane />}
     </PaneFrame>
   );

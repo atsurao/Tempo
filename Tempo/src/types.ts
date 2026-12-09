@@ -139,6 +139,42 @@ export interface HabitCheckin {
   createdAt: number;
 }
 
+/** A section inside a flashcard set. Cards may point at one, or at none. */
+export interface FlashcardSection {
+  id: string;
+  name: string;
+  order: number;
+}
+
+/** A study deck. Its cards are rows of their own; its sections ride along. */
+export interface FlashcardSet {
+  id: string;
+  title: string;
+  color: string;
+  /** Sections that divide the set, in the order they are shown. */
+  sections: FlashcardSection[];
+  order: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/**
+ * One card: a question or word on one side, an answer or definition on the
+ * other. Both sides are plain text, so a card works for a language, a science
+ * term or any other pair of ideas.
+ */
+export interface Flashcard {
+  id: string;
+  setId: string;
+  /** The section it belongs to, or null when it sits outside every section. */
+  sectionId: string | null;
+  term: string;
+  definition: string;
+  order: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
 /**
  * A long-term goal. Deliberately not an Item: goals are not placed on the
  * clock the way events and tasks are, they span a stretch of time and end

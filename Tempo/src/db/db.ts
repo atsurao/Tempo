@@ -1,6 +1,9 @@
 import Dexie, { type Table } from "dexie";
 import { DEFAULT_WORKING_DAYS, PALETTE } from "../types";
 import type {
+  Flashcard,
+  FlashcardSection,
+  FlashcardSet,
   FocusSession,
   Goal,
   GoalSpan,
@@ -68,6 +71,8 @@ class TempoDB extends Dexie {
   taskDependencies!: Table<TaskDependency, string>;
   habits!: Table<Habit, string>;
   habitCheckins!: Table<HabitCheckin, string>;
+  flashcardSets!: Table<FlashcardSet, string>;
+  flashcards!: Table<Flashcard, string>;
   settings!: Table<SettingRow, string>;
 
   /** The manager's proposals, trust counters, preferences and run history. */
@@ -138,6 +143,13 @@ class TempoDB extends Dexie {
       trust: "id, actionClass, level, updatedAt",
       preferences: "id, status, domain, createdAt",
       runLog: "id, trigger, startedAt, status",
+    });
+    // v9 adds flashcard sets and their cards. A set carries its sections; the
+    // cards are separate rows so one card can be edited without rewriting the
+    // whole deck.
+    this.version(9).stores({
+      flashcardSets: "id, order, updatedAt",
+      flashcards: "id, setId, sectionId, order, updatedAt",
     });
   }
 }
@@ -1154,6 +1166,253 @@ export async function toggleHabitDone(habit: Habit, day: number): Promise<boolea
   return done;
 }
 
+/* ------------------------------------------------------------ flashcards */
+
+export async function createFlashcardSet(input: {
+  title: string;
+  color?: string;
+}): Promise<FlashcardSet> {
+  const now = Date.now();
+  const sets = await db.flashcardSets.toArray();
+  const set: FlashcardSet = {
+    id: uid("fs"),
+    title: input.title.trim() || "Untitled set",
+    color: input.color ?? PALETTE[sets.length % PALETTE.length],
+    sections: [],
+    order: sets.reduce((max, row) => Math.max(max, row.order), -1) + 1,
+    createdAt: now,
+    updatedAt: now,
+  };
+  await syncedTransaction([db.flashcardSets], async (tx) => {
+    await tx.put("flashcardSets", set);
+  });
+  return set;
+}
+
+/**
+ * A set's sections live inside its row, so adding, renaming or removing one
+ * is a single update that syncs and backs up with the set itself.
+ */
+export async function updateFlashcardSet(
+  id: string,
+  patch: Partial<FlashcardSet>,
+): Promise<void> {
+  await syncedTransaction([db.flashcardSets], async (tx) => {
+    await tx.patch<FlashcardSet>("flashcardSets", id, {
+      ...patch,
+      updatedAt: Date.now(),
+    });
+  });
+}
+
+/**
+ * Reorder the sections in one atomic write. Names come from the current row,
+ * so a concurrent rename is kept. The id list must match the set exactly;
+ * otherwise a sync added or removed a section and this drop does nothing.
+ */
+export async function reorderFlashcardSections(
+  setId: string,
+  orderedIds: readonly string[],
+): Promise<void> {
+  await syncedTransaction([db.flashcardSets], async (tx) => {
+    const set = await db.flashcardSets.get(setId);
+    if (!set) return;
+    if (
+      orderedIds.length !== set.sections.length ||
+      new Set(orderedIds).size !== orderedIds.length
+    ) {
+      return;
+    }
+    const byId = new Map(set.sections.map((section) => [section.id, section]));
+    if (orderedIds.some((id) => !byId.has(id))) return;
+    const sections = orderedIds.map((id, order) => ({
+      ...byId.get(id)!,
+      order,
+    }));
+    const unchanged = sections.every(
+      (section, index) =>
+        section.id === set.sections[index]?.id &&
+        section.order === set.sections[index]?.order,
+    );
+    if (unchanged) return;
+    await tx.patch<FlashcardSet>("flashcardSets", setId, {
+      sections,
+      updatedAt: Date.now(),
+    });
+  });
+}
+
+export async function addFlashcardSection(
+  setId: string,
+  name: string,
+): Promise<FlashcardSection | null> {
+  let created: FlashcardSection | null = null;
+  await syncedTransaction([db.flashcardSets], async (tx) => {
+    const set = await db.flashcardSets.get(setId);
+    if (!set) return;
+    created = {
+      id: uid("fsec"),
+      name: name.trim() || "New section",
+      order: set.sections.length,
+    } satisfies FlashcardSection;
+    await tx.put("flashcardSets", {
+      ...set,
+      sections: [...set.sections, created],
+      updatedAt: Date.now(),
+    });
+  });
+  return created;
+}
+
+export async function renameFlashcardSection(
+  setId: string,
+  sectionId: string,
+  name: string,
+): Promise<void> {
+  await syncedTransaction([db.flashcardSets], async (tx) => {
+    const set = await db.flashcardSets.get(setId);
+    if (!set) return;
+    await tx.put("flashcardSets", {
+      ...set,
+      sections: set.sections.map((section) =>
+        section.id === sectionId ? { ...section, name } : section,
+      ),
+      updatedAt: Date.now(),
+    });
+  });
+}
+
+/** Removing a section keeps its cards; they move to the set's No section group. */
+export async function removeFlashcardSection(setId: string, sectionId: string): Promise<void> {
+  const now = Date.now();
+  await syncedTransaction([db.flashcardSets, db.flashcards], async (tx) => {
+    const set = await db.flashcardSets.get(setId);
+    if (!set) return;
+    await tx.put("flashcardSets", {
+      ...set,
+      sections: set.sections
+        .filter((section) => section.id !== sectionId)
+        .map((section, order) => ({ ...section, order })),
+      updatedAt: now,
+    });
+    const cards = await db.flashcards.where("setId").equals(setId).toArray();
+    const moved = cards
+      .filter((card) => card.sectionId === sectionId)
+      .sort((a, b) => a.order - b.order || a.createdAt - b.createdAt);
+    // Append the removed section after the cards already outside every
+    // section, so the list keeps a stable order.
+    const nextOrder =
+      cards.reduce(
+        (max, card) => (card.sectionId === null ? Math.max(max, card.order) : max),
+        -1,
+      ) + 1;
+    let offset = 0;
+    for (const card of moved) {
+      await tx.put("flashcards", {
+        ...card,
+        sectionId: null,
+        order: nextOrder + offset,
+        updatedAt: now,
+      });
+      offset += 1;
+    }
+  });
+}
+
+export async function createFlashcard(input: {
+  setId: string;
+  sectionId?: string | null;
+  term?: string;
+  definition?: string;
+}): Promise<Flashcard> {
+  const now = Date.now();
+  const cards = await db.flashcards.where("setId").equals(input.setId).toArray();
+  const card: Flashcard = {
+    id: uid("fc"),
+    setId: input.setId,
+    sectionId: input.sectionId ?? null,
+    term: input.term ?? "",
+    definition: input.definition ?? "",
+    order: cards.reduce((max, row) => Math.max(max, row.order), -1) + 1,
+    createdAt: now,
+    updatedAt: now,
+  };
+  await syncedTransaction([db.flashcards], async (tx) => {
+    await tx.put("flashcards", card);
+  });
+  return card;
+}
+
+export async function updateFlashcard(id: string, patch: Partial<Flashcard>): Promise<void> {
+  await syncedTransaction([db.flashcards], async (tx) => {
+    await tx.patch<Flashcard>("flashcards", id, { ...patch, updatedAt: Date.now() });
+  });
+}
+
+/**
+ * Write a drag result: move cards between sections and save their positions in
+ * one transaction. Only cards whose section or order changed are written.
+ */
+export async function reorderFlashcards(
+  setId: string,
+  placements: readonly { id: string; sectionId: string | null; order: number }[],
+): Promise<void> {
+  const now = Date.now();
+  await syncedTransaction(
+    [db.flashcardSets, db.flashcards],
+    async (tx) => {
+      const cards = await db.flashcards.where("setId").equals(setId).toArray();
+      const byId = new Map(cards.map((card) => [card.id, card]));
+      let changed = false;
+      for (const placement of placements) {
+        const card = byId.get(placement.id);
+        if (!card) continue;
+        if (card.sectionId === placement.sectionId && card.order === placement.order) {
+          continue;
+        }
+        await tx.put("flashcards", {
+          ...card,
+          sectionId: placement.sectionId,
+          order: placement.order,
+          updatedAt: now,
+        });
+        changed = true;
+      }
+      if (!changed) return;
+      const set = await db.flashcardSets.get(setId);
+      if (set) await tx.put("flashcardSets", { ...set, updatedAt: now });
+    },
+    { allowSplit: true },
+  );
+}
+
+export async function deleteFlashcard(id: string): Promise<void> {
+  await syncedTransaction([db.flashcards], async (tx) => {
+    await tx.del("flashcards", id);
+  });
+}
+
+/** Drop the blank rows a writer leaves behind when they finish editing. */
+export async function deleteEmptyFlashcards(setId: string): Promise<void> {
+  await syncedTransaction([db.flashcards], async (tx) => {
+    const cards = await db.flashcards.where("setId").equals(setId).toArray();
+    for (const card of cards) {
+      if (!card.term.trim() && !card.definition.trim()) {
+        await tx.del("flashcards", card.id);
+      }
+    }
+  }, { allowSplit: true });
+}
+
+/** A set owns its cards, so deleting it removes them in the same write. */
+export async function deleteFlashcardSet(id: string): Promise<void> {
+  await syncedTransaction([db.flashcardSets, db.flashcards], async (tx) => {
+    const cards = await db.flashcards.where("setId").equals(id).toArray();
+    for (const card of cards) await tx.del("flashcards", card.id);
+    await tx.del("flashcardSets", id);
+  }, { allowSplit: true });
+}
+
 /* -------------------------------------------------------------- schedules */
 
 export async function createSchedule(input: {
@@ -1329,6 +1588,8 @@ export async function exportAll(): Promise<string> {
     taskDependencies,
     habits,
     habitCheckins,
+    flashcardSets,
+    flashcards,
     proposals,
     trust,
     preferences,
@@ -1347,6 +1608,8 @@ export async function exportAll(): Promise<string> {
     db.taskDependencies.toArray(),
     db.habits.toArray(),
     db.habitCheckins.toArray(),
+    db.flashcardSets.toArray(),
+    db.flashcards.toArray(),
     db.proposals.toArray(),
     db.trust.toArray(),
     db.preferences.toArray(),
@@ -1354,7 +1617,7 @@ export async function exportAll(): Promise<string> {
   return JSON.stringify(
     {
       app: "tempo",
-      version: 7,
+      version: 8,
       exportedAt: Date.now(),
       items,
       projects,
@@ -1370,6 +1633,8 @@ export async function exportAll(): Promise<string> {
       taskDependencies,
       habits,
       habitCheckins,
+      flashcardSets,
+      flashcards,
       proposals,
       trust,
       preferences,

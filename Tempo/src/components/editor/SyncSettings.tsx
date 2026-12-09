@@ -47,6 +47,8 @@ const TABLE_LABELS: Record<SyncTable, string> = {
   taskDependencies: "Dependency",
   habits: "Habit",
   habitCheckins: "Habit check-in",
+  flashcardSets: "Flashcard set",
+  flashcards: "Flashcard",
   proposals: "Manager proposal",
   trust: "Manager trust",
   preferences: "Manager preference",

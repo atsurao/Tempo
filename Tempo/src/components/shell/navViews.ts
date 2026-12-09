@@ -2,6 +2,7 @@ import {
   CalendarDays,
   Flame,
   FolderKanban,
+  Layers,
   LayoutDashboard,
   ListTodo,
   StickyNote,
@@ -50,6 +51,12 @@ export const NAV_VIEWS: NavView[] = [
   },
   { id: "goals", label: "Goals", hint: "Longer arcs with a finish line", icon: Target },
   { id: "notes", label: "Notes", hint: "Free-form writing", icon: StickyNote },
+  {
+    id: "flashcards",
+    label: "Flashcards",
+    hint: "Study sets, sections and quizzes",
+    icon: Layers,
+  },
   { id: "focus", label: "Focus", hint: "A timer for one task at a time", icon: Timer },
 ];
 

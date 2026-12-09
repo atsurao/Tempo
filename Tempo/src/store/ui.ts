@@ -10,6 +10,7 @@ import type {
   TimeBlock,
 } from "../types";
 import type { CollectionHighlight } from "../lib/collectionFocus";
+import type { FlashcardDirection, FlashcardMode } from "../lib/flashcards";
 import { uid } from "../lib/id";
 import { addDays, addMonths, addWeeks, addYears, sod } from "../lib/date";
 import { POMODORO_PRESETS, pomodoroPreset } from "../lib/pomodoro";
@@ -33,6 +34,7 @@ export type PaneKind =
   | "projects"
   | "goals"
   | "notes"
+  | "flashcards"
   | "focus";
 export type CalendarMode = "year" | "month" | "week" | "day" | "agenda";
 export type TasksMode = "list" | "board" | "timeline";
@@ -135,6 +137,17 @@ export interface GoalDraft {
 export interface GoalEditorState {
   goalId?: string;
   draft: GoalDraft;
+}
+
+/** An open study session. The deck, side order and section are chosen here. */
+export interface StudyState {
+  setId: string;
+  mode: FlashcardMode;
+  /** One section, or null for the whole set. */
+  sectionId: string | null;
+  direction: FlashcardDirection;
+  /** True shuffles the deck; false keeps the list and section order. */
+  shuffle: boolean;
 }
 
 export interface Toast {
@@ -320,6 +333,8 @@ interface UIState {
   /** A tag selected in the task toolbar or the desktop rail. */
   filterTagId: string | null;
   activeView: PaneKind;
+  /** The flashcard deck on screen, or null when no session is open. */
+  study: StudyState | null;
 
   editor: EditorState | null;
   goalEditor: GoalEditorState | null;
@@ -423,6 +438,12 @@ interface UIState {
   openGoalCreate: (draft: GoalDraft) => void;
   openGoalEdit: (goalId: string, draft: GoalDraft) => void;
   closeGoalEditor: () => void;
+  openStudy: (setId: string, mode?: FlashcardMode, sectionId?: string | null) => void;
+  closeStudy: () => void;
+  setStudyMode: (mode: FlashcardMode) => void;
+  setStudyDirection: (direction: FlashcardDirection) => void;
+  setStudySection: (sectionId: string | null) => void;
+  setStudyShuffle: (shuffle: boolean) => void;
   openContextMenu: (menu: ContextMenuState) => void;
   closeContextMenu: () => void;
   openPostponeMenu: (taskId: string, x: number, y: number) => void;
@@ -515,6 +536,7 @@ export const useUI = create<UIState>()(
       filterProjectId: null,
       filterTagId: null,
       activeView: "calendar",
+      study: null,
 
       editor: null,
       goalEditor: null,
@@ -753,6 +775,26 @@ export const useUI = create<UIState>()(
       openGoalEdit: (goalId, draft) =>
         set({ goalEditor: { goalId, draft }, paletteOpen: false, quickAddOpen: false }),
       closeGoalEditor: () => set({ goalEditor: null }),
+      openStudy: (setId, mode = "flip", sectionId = null) =>
+        set({
+          study: {
+            setId,
+            mode,
+            sectionId,
+            direction: get().study?.direction ?? "question-first",
+            // A new session opens in the saved section order. Shuffle is opt-in.
+            shuffle: get().study?.shuffle ?? false,
+          },
+        }),
+      closeStudy: () => set({ study: null }),
+      setStudyMode: (mode) =>
+        set((s) => (s.study ? { study: { ...s.study, mode } } : {})),
+      setStudyDirection: (direction) =>
+        set((s) => (s.study ? { study: { ...s.study, direction } } : {})),
+      setStudySection: (sectionId) =>
+        set((s) => (s.study ? { study: { ...s.study, sectionId } } : {})),
+      setStudyShuffle: (shuffle) =>
+        set((s) => (s.study ? { study: { ...s.study, shuffle } } : {})),
       openContextMenu: (contextMenu) => set({ contextMenu }),
       closeContextMenu: () => set({ contextMenu: null }),
       openPostponeMenu: (taskId, x, y) => set({ postponeMenu: { taskId, x, y } }),
@@ -876,7 +918,7 @@ export const useUI = create<UIState>()(
     }),
     {
       name: "tempo-ui",
-      version: 9,
+      version: 10,
       migrate: (persisted, version) => {
         const state = persisted as Partial<UIState>;
         // v2 made dark the default appearance.
@@ -936,6 +978,26 @@ export const useUI = create<UIState>()(
             autoStartNext: state.timer?.autoStartNext ?? false,
           };
           state.soundEnabled = state.soundEnabled ?? true;
+        }
+        // v10 added Flashcards. Put it after Notes in a saved rail order, and
+        // keep the phone bar at its old size by leaving it under More.
+        if (version < 10) {
+          const order = state.railOrder ?? [];
+          if (order.length === 0) state.railOrder = DEFAULT_RAIL_ORDER;
+          else if (!order.includes("flashcards")) {
+            const at = order.indexOf("notes");
+            const index = at >= 0 ? at + 1 : order.length;
+            state.railOrder = [
+              ...order.slice(0, index),
+              "flashcards",
+              ...order.slice(index),
+            ];
+          }
+          const hidden = state.mobileHidden ?? [...DEFAULT_MOBILE_HIDDEN];
+          state.mobileHidden = hidden.includes("flashcards")
+            ? hidden
+            : [...hidden, "flashcards"];
+          state.mobileOrder = normalizeOrder(state.mobileOrder);
         }
         return state as UIState;
       },

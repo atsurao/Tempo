@@ -4,7 +4,7 @@
  */
 export const SYNC_FORMAT_VERSION = 1;
 /** Mirrors the backup domain version. */
-export const SYNC_DATA_VERSION = 7;
+export const SYNC_DATA_VERSION = 8;
 /** Oldest journal schema this build can still read. v5 predates exceptions. */
 export const MIN_SYNC_DATA_VERSION = 5;
 
@@ -23,6 +23,8 @@ export const SYNCED_TABLES = [
   "taskDependencies",
   "habits",
   "habitCheckins",
+  "flashcardSets",
+  "flashcards",
   // The manager's own state. These ride the journal so the queue and the
   // trust page exist on every device, which is why 0.5.0 moves the data
   // version: a 0.4.0 build would reject a batch naming an unknown table.

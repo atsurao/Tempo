@@ -35,6 +35,8 @@ const emptyBackup: Backup = {
   taskDependencies: [],
   habits: [],
   habitCheckins: [],
+  flashcardSets: [],
+  flashcards: [],
   proposals: [],
   trust: [],
   preferences: [],

@@ -1,6 +1,6 @@
 # Tempo
 
-A calm, local-first day planner: calendar, tasks, notes and focus in one place.
+A calm, local-first day planner: calendar, tasks, notes, flashcards and focus in one place.
 Built as a Tauri desktop app with a React + TypeScript frontend.
 
 ## Run it
@@ -236,6 +236,21 @@ opens the plan. Right-click any card for the same actions as its sidebar row.
 
 **Notes** — markdown editor with preview, daily note, autosave.
 
+**Flashcards** — sets for one subject, optionally split into sections. A set
+opens as the same two columns it is written in: question or word on the left,
+answer or definition on the right, with sections as headings. The pencil opens
+the inline editor, where cards are added, retyped, dragged into a new order or
+into a section, or deleted; blank rows are dropped on the way out. Drag a section
+by its grip to reorder the sections, or focus the grip and use the arrow keys to
+move it one step. **Study** sits at the top of the editor. Study opens
+full-window: **Flip** shows a stack of cards, turns the top card to its other
+side and files it away to the next card; **Quiz** asks each card once with the
+correct answer and three random wrong terms from the same set. Both modes can
+show the question or the answer first, limit themselves to one section, and
+start in the saved section order; the Shuffle switch makes a random deck. A quiz
+needs four cards with different answers; the button stays disabled and says why
+until the set has them.
+
 **Focus** — pomodoro/break timer, task attachment, session log, daily total.
 
 **Today** — opens full-window on launch; next up with countdown, a habits card
@@ -314,7 +329,8 @@ restores it. A snapshot of the workspace being replaced is written first, so a
 restore is itself undoable. Snapshots are `0600` and pruned by the native side.
 
 Settings → **Export JSON** writes a complete backup (`items`, calendars, goals,
-schedules, work projects, members, task links, tags, habits and focus sessions).
+schedules, work projects, members, task links, tags, habits, focus sessions,
+flashcard sets and cards).
 In the desktop shell the file goes to `~/Downloads` and the path is shown in a
 toast, because the WKWebView cancels `download` anchors; in a browser it
 downloads normally.
@@ -357,9 +373,12 @@ while roster membership belongs to the project; removing a member clears their
 assignments but leaves the tasks themselves untouched.
 The pure scheduler in `lib/projectSchedule.ts` computes the plan from working
 days, dependencies, pins, milestones and deadlines; it never rewrites calendar
-placement. Backups are written as `version: 5`; version 1–4 files still import,
-with the collections they predate arriving empty. On every upgrade the existing
-database is migrated in place — nothing is re-seeded and nothing is lost.
+placement. Flashcard sets and cards are their own `flashcardSets` and
+`flashcards` tables; a set holds its ordered sections, and each card points at
+its set and optional section. Backups are written as `version: 8`; version 1–7 files
+still import, with the collections they predate arriving empty. On every upgrade
+the existing database is migrated in place — nothing is re-seeded and nothing is
+lost.
 
 Settings → **Import .ics** reads a calendar exported from Google, Apple, Outlook
 or Fastmail. Repeating events arrive as series (with their excluded dates and
@@ -421,6 +440,7 @@ src/
     goals/      GoalsPane (the goals page)
     today/      TodayPane
     notes/      NotesPane
+    flashcards/ FlashcardsPane, StudySession
     focus/      FocusPane
     editor/     ItemEditor, GoalEditor, RecurrenceField, CommandPalette,
                 SettingsModal
@@ -430,12 +450,13 @@ src/
                 notify, ics (iCalendar reader), icsImport (plan + apply),
                 goals (spans, coverage, progress), projects (membership and
                 progress), projectSchedule (working-day plan), gantt (outline
-                rows, milestones and date ranges), backup (JSON parse + restore),
-                desktop (save file, open links)
+                rows, milestones and date ranges), flashcards (deck order,
+                direction, quiz options, quiz score), backup (JSON parse +
+                restore), desktop (save file, open links)
   hooks/        useIsMobile, useLongPress, useTimeFormat, useReminders
   store/        ui (zustand + persist), nav
   styles/       tokens, base, shell, calendar, tasks, projects, goals, panels,
-                editor, mobile
+                editor, flashcards, mobile
 scripts/        release.mjs — version bump, changelog, tests, bundles, checksums
 src-tauri/      Rust shell (save_export, write_auto_backup, open_external,
                 reveal_path, sync folder bridge), window and CSP config, icons,

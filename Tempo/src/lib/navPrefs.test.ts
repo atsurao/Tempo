@@ -24,6 +24,7 @@ describe("normalizeOrder", () => {
       "projects",
       "goals",
       "notes",
+      "flashcards",
       "focus",
     ]);
   });
@@ -38,6 +39,7 @@ describe("normalizeOrder", () => {
       "projects",
       "goals",
       "notes",
+      "flashcards",
       "focus",
     ]);
   });
@@ -59,6 +61,7 @@ describe("visibleViews", () => {
     const order = [...DEFAULT_MOBILE_ORDER].reverse();
     expect(visibleViews(order, ["habits", "goals", "projects", "notes"])).toEqual([
       "focus",
+      "flashcards",
       "tasks",
       "calendar",
       "widgets",
@@ -94,6 +97,7 @@ describe("reorderVisible", () => {
         "tasks",
         "notes",
         "widgets",
+        "flashcards",
       ]),
     ).toEqual([
       "projects",
@@ -104,6 +108,7 @@ describe("reorderVisible", () => {
       "tasks",
       "notes",
       "widgets",
+      "flashcards",
       "focus",
     ]);
   });
@@ -136,6 +141,7 @@ describe("toggleBarView", () => {
     expect(toggleBarView(DEFAULT_MOBILE_ORDER, hidden, "notes")).toEqual([
       "habits",
       "goals",
+      "flashcards",
       "focus",
       "widgets",
       "tasks",

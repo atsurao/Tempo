@@ -10,6 +10,7 @@ import { CommandPalette } from "./components/editor/CommandPalette";
 import { QuickAddModal } from "./components/editor/QuickAddModal";
 import { SettingsModal } from "./components/editor/SettingsModal";
 import { ManagerModal } from "./components/manager/ManagerModal";
+import { StudySession } from "./components/flashcards/StudySession";
 import { CalendarDialogs } from "./components/editor/CalendarDialogs";
 import { ScheduleEditor } from "./components/editor/ScheduleEditor";
 import { BreaksOverview } from "./components/editor/BreaksOverview";
@@ -131,6 +132,7 @@ function useGlobalShortcuts() {
 
       if (e.key === "Escape") {
         if (state.settingsOpen) state.setSettingsOpen(false);
+        else if (state.study) state.closeStudy();
         else if (state.postponeMenu) state.closePostponeMenu();
         else if (state.scheduleOccurrence) state.setScheduleOccurrence(null);
         else if (state.breaksOverviewId) state.setBreaksOverview(null);
@@ -160,7 +162,8 @@ function useGlobalShortcuts() {
         state.scheduleEditorId != null ||
         state.scheduleDeleteId != null ||
         state.scheduleOccurrence != null ||
-        state.breaksOverviewId != null;
+        state.breaksOverviewId != null ||
+        state.study != null;
       if (modalOpen) return;
 
       // Calendar keys only mean something when a calendar pane is on screen.
@@ -310,6 +313,7 @@ export default function App() {
   const quickAddOpen = useUI((s) => s.quickAddOpen);
   const settingsOpen = useUI((s) => s.settingsOpen);
   const managerOpen = useUI((s) => s.managerOpen);
+  const study = useUI((s) => s.study);
   const scheduleEditorId = useUI((s) => s.scheduleEditorId);
   const scheduleOccurrence = useUI((s) => s.scheduleOccurrence);
   const breaksOverviewId = useUI((s) => s.breaksOverviewId);
@@ -414,6 +418,7 @@ export default function App() {
       <ContextMenu />
       <PostponeMenu />
       <CalendarDialogs />
+      {study && <StudySession />}
       {onboardingOpen ? (
         <Onboarding replay={onboardingReplay} onClose={closeOnboarding} />
       ) : (

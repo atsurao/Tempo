@@ -2,6 +2,9 @@ import { assertSyncDisabled, db, exportAll } from "../db/db";
 import { bypassCurrentSyncTransaction } from "./sync/writeGuard";
 import type { Preference, Proposal, TrustRow } from "./manager/types";
 import type {
+  Flashcard,
+  FlashcardSection,
+  FlashcardSet,
   FocusSession,
   Goal,
   GoalSpan,
@@ -30,10 +33,11 @@ const APP = "tempo";
  * v1 had no goals, v2 adds them, v3 adds fixed weekly schedules, v4 adds
  * work projects with their members and dependency links, v5 adds habits and
  * their check-ins, v6 adds one-off timetable exceptions, v7 adds the manager's
- * proposals, trust counters and preferences. Older files are still readable: a
- * missing collection simply arrives empty.
+ * proposals, trust counters and preferences, v8 adds flashcard sets and their
+ * cards. Older files are still readable: a missing collection simply arrives
+ * empty.
  */
-const SUPPORTED_VERSION = 7;
+const SUPPORTED_VERSION = 8;
 const ITEM_TYPES: ItemType[] = ["event", "task", "note"];
 const GOAL_SPANS: GoalSpan[] = ["month", "year", "open"];
 
@@ -47,6 +51,9 @@ export interface BackupCounts {
   workProjects: number;
   members: number;
   habits: number;
+  /** Added in v8; older backups simply have none. */
+  flashcardSets?: number;
+  flashcards?: number;
 }
 
 export interface Backup {
@@ -67,6 +74,8 @@ export interface Backup {
   taskDependencies: TaskDependency[];
   habits: Habit[];
   habitCheckins: HabitCheckin[];
+  flashcardSets: FlashcardSet[];
+  flashcards: Flashcard[];
   proposals: Proposal[];
   trust: TrustRow[];
   preferences: Preference[];
@@ -84,6 +93,8 @@ export function backupCounts(data: {
   workProjects?: unknown[];
   members?: unknown[];
   habits?: unknown[];
+  flashcardSets?: unknown[];
+  flashcards?: unknown[];
 }): BackupCounts {
   return {
     items: data.items.length,
@@ -95,6 +106,8 @@ export function backupCounts(data: {
     workProjects: data.workProjects?.length ?? 0,
     members: data.members?.length ?? 0,
     habits: data.habits?.length ?? 0,
+    flashcardSets: data.flashcardSets?.length ?? 0,
+    flashcards: data.flashcards?.length ?? 0,
   };
 }
 
@@ -107,6 +120,7 @@ export function describeCounts(counts: BackupCounts): string {
   if (counts.workProjects) parts.push(plural(counts.workProjects, "project"));
   if (counts.members) parts.push(plural(counts.members, "member"));
   if (counts.habits) parts.push(plural(counts.habits, "habit"));
+  if (counts.flashcardSets) parts.push(plural(counts.flashcardSets, "flashcard set"));
   if (counts.tags) parts.push(plural(counts.tags, "tag"));
   if (counts.focusSessions) parts.push(plural(counts.focusSessions, "focus session"));
   return parts.join(" · ");
@@ -339,6 +353,67 @@ export function parseBackup(text: string): Backup {
   );
 
   /**
+   * Flashcard sets arrive with their sections inside each row and their cards
+   * beside them. A damaged collection is rejected; cards that point outside
+   * the file are dropped, and a card whose section is gone keeps its two sides
+   * but moves to the set's No section group.
+   */
+  const setRows = raw.flashcardSets;
+  if (setRows !== undefined) {
+    if (!Array.isArray(setRows) || !setRows.every(isRecord)) {
+      throw new BackupError("That backup's flashcard sets are damaged.");
+    }
+    const bad = setRows.find(
+      (s) =>
+        typeof s.id !== "string" ||
+        typeof s.title !== "string" ||
+        (s.sections !== undefined && !Array.isArray(s.sections)),
+    );
+    if (bad) throw new BackupError("That backup's flashcard sets are damaged.");
+  }
+  const flashcardSets = dedupe(list<FlashcardSet>(setRows))
+    .filter((s) => isRecord(s) && typeof s.id === "string" && typeof s.title === "string")
+    .map((s) => ({
+      ...s,
+      sections: (Array.isArray(s.sections) ? s.sections : []).filter(
+        (section): section is FlashcardSection =>
+          isRecord(section) &&
+          typeof section.id === "string" &&
+          typeof section.name === "string",
+      ),
+    }));
+  const flashcardSetIds = new Set(flashcardSets.map((s) => s.id));
+  const sectionIds = new Set(
+    flashcardSets.flatMap((s) => s.sections.map((section) => section.id)),
+  );
+  const cardRows = raw.flashcards;
+  if (cardRows !== undefined) {
+    if (!Array.isArray(cardRows) || !cardRows.every(isRecord)) {
+      throw new BackupError("That backup's flashcards are damaged.");
+    }
+    const bad = cardRows.find(
+      (c) =>
+        typeof c.id !== "string" ||
+        typeof c.setId !== "string" ||
+        typeof c.term !== "string" ||
+        typeof c.definition !== "string",
+    );
+    if (bad) throw new BackupError("That backup's flashcards are damaged.");
+  }
+  const flashcards = dedupe(list<Flashcard>(cardRows))
+    .filter(
+      (c) =>
+        isRecord(c) &&
+        typeof c.id === "string" &&
+        typeof c.setId === "string" &&
+        flashcardSetIds.has(c.setId),
+    )
+    .map((c) => ({
+      ...c,
+      sectionId: typeof c.sectionId === "string" && sectionIds.has(c.sectionId) ? c.sectionId : null,
+    }));
+
+  /**
    * Manager rows are additive history; a damaged or missing collection is
    * simply left empty rather than failing the whole restore.
    */
@@ -367,6 +442,8 @@ export function parseBackup(text: string): Backup {
     taskDependencies,
     habits,
     habitCheckins,
+    flashcardSets,
+    flashcards,
     proposals: managerRows<Proposal>(raw.proposals),
     trust: managerRows<TrustRow>(raw.trust),
     preferences: managerRows<Preference>(raw.preferences),
@@ -400,6 +477,8 @@ export async function restoreBackup(backup: Backup, mode: RestoreMode): Promise<
       db.taskDependencies,
       db.habits,
       db.habitCheckins,
+      db.flashcardSets,
+      db.flashcards,
       db.proposals,
       db.trust,
       db.preferences,
@@ -430,6 +509,8 @@ export async function restoreBackup(backup: Backup, mode: RestoreMode): Promise<
         await db.taskDependencies.clear();
         await db.habits.clear();
         await db.habitCheckins.clear();
+        await db.flashcardSets.clear();
+        await db.flashcards.clear();
         await db.proposals.clear();
         await db.trust.clear();
         await db.preferences.clear();
@@ -450,6 +531,8 @@ export async function restoreBackup(backup: Backup, mode: RestoreMode): Promise<
       if (backup.taskDependencies.length) await db.taskDependencies.bulkPut(backup.taskDependencies);
       if (backup.habits.length) await db.habits.bulkPut(backup.habits);
       if (backup.habitCheckins.length) await db.habitCheckins.bulkPut(backup.habitCheckins);
+      if (backup.flashcardSets.length) await db.flashcardSets.bulkPut(backup.flashcardSets);
+      if (backup.flashcards.length) await db.flashcards.bulkPut(backup.flashcards);
       if (backup.proposals.length) await db.proposals.bulkPut(backup.proposals);
       if (backup.trust.length) await db.trust.bulkPut(backup.trust);
       if (backup.preferences.length) await db.preferences.bulkPut(backup.preferences);

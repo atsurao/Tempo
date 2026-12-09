@@ -25,6 +25,7 @@ import {
 } from "../../store/ui";
 import { useOpenView } from "../../store/nav";
 import {
+  useFlashcardSets,
   useGoals,
   useHabitCheckins,
   useHabits,
@@ -105,6 +106,7 @@ export function SideRail() {
   const goals = useGoals();
   const habits = useHabits();
   const habitCheckins = useHabitCheckins();
+  const flashcardSets = useFlashcardSets();
   const schedules = useSchedules();
   const scheduleItems = useScheduleItems();
   const scheduleBreaks = useScheduleBreaks();
@@ -413,7 +415,9 @@ export function SideRail() {
                 ? goalCount
                 : key === "habits"
                   ? habitCount
-                  : 0;
+                  : key === "flashcards"
+                    ? flashcardSets.length
+                    : 0;
         return (
           /* The name rides outside the button so the pill can extend past the
              rail's edge instead of being clipped by it. */

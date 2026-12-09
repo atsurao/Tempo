@@ -1,6 +1,6 @@
 # Tempo
 
-A local-first day planner with an optional AI manager. Tempo keeps your calendar, tasks, notes, habits, projects, goals, and focus sessions in one place. It runs as a desktop app on macOS, Windows, and Linux, and on iPhone. The manager runs on macOS.
+A local-first day planner with an optional AI manager. Tempo keeps your calendar, tasks, notes, flashcards, habits, projects, goals, and focus sessions in one place. It runs as a desktop app on macOS, Windows, and Linux, and on iPhone. The manager runs on macOS.
 
 Tempo has no account, no server, and no telemetry. Your workspace stays on your device. You can sync devices with a folder you already use, such as iCloud Drive, Dropbox, or a network share.
 
@@ -12,6 +12,7 @@ Tempo has no account, no server, and no telemetry. Your workspace stays on your 
 - **Projects** — a plan with a start date, deadline, working days, task outline, progress, and a Gantt chart. Add finish-to-start dependencies, milestones, and people from the project roster.
 - **Schedules** — a weekly timetable for a term. Add sessions on chosen weekdays, breaks that pause them, and a term strip. Hide a schedule to remove its sessions from the calendar and Today.
 - **Notes** — a Markdown editor with preview, a daily note, and autosave.
+- **Flashcards** — study sets split into sections, a two-column card list and editor, a stacked deck that flips and files cards away, and a multiple-choice quiz built from each set. Drag cards to reorder them or move them into a section, and drag a section by its grip to reorder sections. Study with the question or the answer first in the saved section order, or turn on Shuffle for a random deck.
 - **Focus** — a pomodoro and break timer. Attach a task, keep a session log, and see the daily total.
 - **Today** — opens on launch. Shows the next item, today's habits, the day's timeline, due and overdue tasks, and a focus queue.
 - **Goals** — month, year, or open-ended goals. Goals appear in the calendar, agenda, and task timeline.

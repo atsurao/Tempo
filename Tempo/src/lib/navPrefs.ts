@@ -14,6 +14,7 @@ export const NAV_VIEW_IDS: PaneKind[] = [
   "projects",
   "goals",
   "notes",
+  "flashcards",
   "focus",
 ];
 
@@ -27,6 +28,7 @@ export const DEFAULT_MOBILE_HIDDEN: PaneKind[] = [
   "habits",
   "goals",
   "notes",
+  "flashcards",
   "focus",
   "widgets",
 ];

@@ -250,7 +250,7 @@ describe("managerDb", () => {
 
     const { json } = await buildBackup();
     const parsed = parseBackup(json);
-    expect(parsed.version).toBe(7);
+    expect(parsed.version).toBe(8);
     expect(parsed.proposals).toHaveLength(1);
     expect(parsed.preferences).toHaveLength(1);
 
