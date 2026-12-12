@@ -26,13 +26,19 @@ import { useUI } from "./store/ui";
 import { useReminders } from "./hooks/useReminders";
 import { usePomodoro } from "./hooks/usePomodoro";
 import { unlockAudio } from "./lib/sound";
-import { openExternal } from "./lib/desktop";
+import { isIOS, openExternal } from "./lib/desktop";
 import { seedOnce } from "./db/seed";
 import { Splash } from "./components/shell/Splash";
 import { Onboarding } from "./components/onboarding/Onboarding";
 import { primeAutoBackup } from "./lib/autoBackup";
 import { primeAutoSync } from "./lib/sync/autoSync";
-import { needsSetup, readShowSplash } from "./lib/appSettings";
+import {
+  needsSetup,
+  readShowSplash,
+  readUpdateConfig,
+  writeUpdateConfig,
+} from "./lib/appSettings";
+import { checkForUpdates } from "./lib/updates";
 import { sod } from "./lib/date";
 import { scrollCalendar } from "./lib/calendarScroll";
 import { MobileTabs } from "./components/shell/MobileTabs";
@@ -281,6 +287,46 @@ function useGlobalShortcuts() {
   }, []);
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * One update check a day, only when the person turned it on. It waits five
+ * seconds so startup work comes first, and a failure is silent: a missing
+ * network must never look like a broken app.
+ */
+function useLaunchUpdateCheck(ready: boolean) {
+  const toast = useUI((s) => s.toast);
+  useEffect(() => {
+    if (!ready || isIOS()) return;
+    let alive = true;
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        try {
+          const config = await readUpdateConfig();
+          if (!config.autoCheck) return;
+          if (config.lastCheckAt != null && Date.now() - config.lastCheckAt < DAY_MS) return;
+          const result = await checkForUpdates();
+          await writeUpdateConfig({
+            lastCheckAt: Date.now(),
+            latest: result.kind === "available" ? result.update : null,
+          });
+          if (!alive || result.kind !== "available") return;
+          toast(`Tempo ${result.update.version} is available`, {
+            actionLabel: "Download",
+            action: () => void openExternal(result.update.downloadUrl),
+          });
+        } catch {
+          // A check never blocks the app.
+        }
+      })();
+    }, 5000);
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
+  }, [ready, toast]);
+}
+
 /**
  * The calendar opens on the week that holds today, scaled so all seven days
  * fit the pane. The anchor is not persisted, so a launch already starts at
@@ -334,6 +380,7 @@ export default function App() {
   // workspace or leave it blank, then show the welcome card (or setup).
   const [ready, setReady] = useState(false);
   const [splash, setSplash] = useState(false);
+  useLaunchUpdateCheck(ready);
   const onboardingOpen = useUI((s) => s.onboardingOpen);
   const onboardingReplay = useUI((s) => s.onboardingReplay);
   const closeOnboarding = useUI((s) => s.closeOnboarding);

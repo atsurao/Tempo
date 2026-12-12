@@ -5,6 +5,7 @@ import { useItems } from "../../db/hooks";
 import { useUI } from "../../store/ui";
 import { createItem, restoreSubtree, softDeleteItem, updateItem } from "../../db/db";
 import { renderMarkdown } from "../../lib/markdown";
+import { stripMath } from "../../lib/math";
 import { draftFromItem } from "../../lib/draft";
 import { clockTime } from "../../lib/clock";
 import { useTimeFormat } from "../../hooks/useTimeFormat";
@@ -85,7 +86,7 @@ export function NotesPane() {
           <button
             className="icon-btn"
             data-active={preview}
-            title={preview ? "Edit" : "Preview"}
+            title={preview ? "Edit" : "Preview markdown and math"}
             onClick={() => setPreview((p) => !p)}
           >
             {preview ? <Pencil size={13} /> : <Eye size={13} />}
@@ -116,12 +117,18 @@ export function NotesPane() {
           {preview ? (
             <div className="md" dangerouslySetInnerHTML={{ __html: renderMarkdown(body) }} />
           ) : (
-            <textarea
-              className="note-textarea"
-              value={body}
-              placeholder="# Start writing…&#10;&#10;- [ ] a task in a note&#10;- **bold** and *italic*"
-              onChange={(e) => setBody(e.target.value)}
-            />
+            <>
+              <div className="note-math-hint">
+                Math: <code>$x^2$</code> inline · <code>$$…$$</code> on its own line ·
+                <code>\(…\)</code> and <code>\[…\]</code> also work.
+              </div>
+              <textarea
+                className="note-textarea"
+                value={body}
+                placeholder="# Start writing…&#10;&#10;- [ ] a task in a note&#10;- **bold**, *italic* and $E=mc^2$"
+                onChange={(e) => setBody(e.target.value)}
+              />
+            </>
           )}
         </div>
       </div>
@@ -166,7 +173,7 @@ export function NotesPane() {
 }
 
 function plainPreview(note: Item): string {
-  const text = (note.body ?? "")
+  const text = stripMath(note.body ?? "")
     .replace(/^#+\s+/gm, "")
     .replace(/[*_`>]/g, "")
     .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")

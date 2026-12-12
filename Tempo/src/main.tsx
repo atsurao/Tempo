@@ -1,5 +1,8 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+// KaTeX's fonts and classes ship in the bundle: math works offline and under
+// the desktop shell's strict content policy.
+import "katex/dist/katex.min.css";
 import "./styles/tokens.css";
 import "./styles/base.css";
 import "./styles/shell.css";
@@ -17,6 +20,7 @@ import "./styles/mobile.css";
 import "./styles/additions.css";
 import "./styles/manager.css";
 import "./styles/motion.css";
+import "./styles/math.css";
 import App from "./App";
 import { ErrorBoundary } from "./components/shell/ErrorBoundary";
 import { requestPersistentStorage } from "./lib/desktop";

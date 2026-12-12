@@ -43,6 +43,8 @@ import { TabStrip, type TabItem } from "../ui/TabStrip";
 import { TimeField } from "../ui/TimeField";
 import { useIsMobile } from "../../hooks/useIsMobile";
 import { playSound } from "../../lib/sound";
+import { hasMath } from "../../lib/math";
+import { renderMarkdown } from "../../lib/markdown";
 
 type Scope = "single" | "following" | "all";
 
@@ -897,11 +899,21 @@ export function ItemEditor() {
           <span className="field-label">Notes</span>
           <textarea
             value={draft.body ?? ""}
-            placeholder="Details, links, what you need to remember…"
+            placeholder="Details, links, math like $E=mc^2$…"
             onChange={(e) => patch({ body: e.target.value })}
             style={{ minHeight: draft.type === "note" ? 220 : 80 }}
           />
         </label>
+
+        {hasMath(draft.body) && (
+          <div className="item-math-preview">
+            <span className="item-math-preview-label">Math preview</span>
+            <div
+              className="md"
+              dangerouslySetInnerHTML={{ __html: renderMarkdown(draft.body ?? "") }}
+            />
+          </div>
+        )}
 
         <label className="field">
           <span className="field-label">Link</span>

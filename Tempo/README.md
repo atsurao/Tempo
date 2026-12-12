@@ -47,6 +47,33 @@ Signatures are the only thing missing for a frictionless download. A Developer
 ID, notarization and an Authenticode certificate are a separate step that only
 matters once this is shared publicly.
 
+## Updates
+
+Settings → **About** checks the public GitHub repository for the newest
+published release. **Check now** works on demand; **Check at launch** is off
+until you turn it on, and then asks at most once a day. A newer release shows a
+**Download** button that opens its installer, and the notes for that release.
+The request goes only to `api.github.com`; no workspace data or identifier is
+sent. The Content-Security-Policy allows exactly that host. The last found
+release is kept, so About still shows it after a check at launch.
+
+A check reads **published** releases only. The release workflow attaches its
+builds to a **draft** release, so publish that draft (or create a release by
+hand) before a check can find it. Until then About says “No published release
+yet” with no error.
+
+Tempo is not notarized and has no update signing key, so it cannot replace
+itself yet. One-click install needs all of these:
+
+- a Developer ID signature and Apple notarization for macOS;
+- a signed Windows build;
+- a Tauri updater key pair, with the public key in `plugins.updater.pubkey`;
+- `bundle.createUpdaterArtifacts: true` and an endpoint that serves
+  `latest.json` (a published GitHub release can host it).
+
+Until then the download button is the last step the app can take for you:
+drag the new Tempo from the DMG into Applications.
+
 ## On an iPhone
 
 The same frontend has a phone shell: bottom tabs, one view at a time, bottom
@@ -234,7 +261,8 @@ calendar, plan or timetable; clicking a calendar or schedule jumps to the week o
 its next item and briefly rings that collection's entries, while a project card
 opens the plan. Right-click any card for the same actions as its sidebar row.
 
-**Notes** — markdown editor with preview, daily note, autosave.
+**Notes** — markdown editor with preview, daily note, autosave, and TeX math
+in the preview.
 
 **Flashcards** — sets for one subject, optionally split into sections. A set
 opens as the same two columns it is written in: question or word on the left,
@@ -247,11 +275,23 @@ full-window: **Flip** shows a stack of cards, turns the top card to its other
 side and files it away to the next card. **Quiz** opens a short setup screen:
 choose all cards or one section, show the question or the answer first, keep the
 saved order or shuffle, and take the three wrong answers from the whole set or
-only from the card's own section. Then click **Start quiz**. A quiz asks each
-card once. Leaving a running quiz, switching to Flip, or restarting asks first,
+only from the card's own section. Then click **Start quiz**. **Skip** moves a
+card to the end of the round. **I don't know** marks it wrong, shows the answer,
+and keeps its place in the round. Leaving a running quiz, switching to Flip, or restarting asks first,
 because the score and answers would be lost. At the end, study all the cards
 again or retry only the terms missed. A quiz needs four different answers in the
 chosen source; the button stays disabled and says why until the set has them.
+
+**Math** — write TeX the way MathJax sites accept it: `$x^2$` or `\(x^2\)`
+inline, and `$$…$$` or `\[…\]` on their own lines for a display block. Notes
+render it in Preview; flashcard fields render it in the card list, the flip deck,
+the quiz prompt and the answer choices; an item's notes show a live preview under
+the field, and the right-click quick look draws it too. Money stays text: a single
+`$` only opens before a non-space and only closes before a non-space that is not
+followed by a digit, so "$5 and $10" is never math. Bad TeX shows its source in
+the danger colour instead of breaking the page. KaTeX draws everything from the
+bundle, so math works offline. It covers TeX and the common MathJax macros;
+separate MathJax packages such as mhchem's `\ce{}` are not included.
 
 **Focus** — pomodoro/break timer, task attachment, session log, daily total.
 
@@ -314,7 +354,8 @@ copy syncs off the machine without Tempo talking to a network service.
 
 Everything is stored in IndexedDB on this device (database `tempo`). UI
 preferences live in `localStorage`. There is no server and nothing leaves the
-machine unless you point backups at a synced folder.
+machine unless you point backups at a synced folder, or turn on the optional
+update check in Settings → About (see [Updates](#updates)).
 
 **Automatic backups.** After a burst of edits settles (about eight seconds),
 the whole workspace is written to `tempo-autosave.json` in the chosen folder,
@@ -399,10 +440,12 @@ workspace, but leaves the UI preferences behind.
 
 ### Local security
 
-Tempo has no account, no telemetry and no network calls of its own. The
-packaged webview runs under a strict CSP (`default-src 'self'`, no frames,
-workers or remote scripts) with only the notification and folder-picker
-capabilities enabled. Backups and exports are written `0600` through Rust,
+Tempo has no account and no telemetry. Its one network call is the optional
+update check, which is off until you turn it on and then asks only
+`api.github.com` for the newest release. The packaged webview runs under a
+strict CSP (`default-src 'self'`, no frames, workers or remote scripts) with
+only the notification and folder-picker capabilities enabled; `connect-src`
+names the update API and nothing else. Backups and exports are written `0600` through Rust,
 which also validates the chosen folder (absolute, existing, not the disk root)
 and refuses names that escape it. Markdown escapes all note content before
 rendering, and external links are limited to `http(s)` before the shell hands

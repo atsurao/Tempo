@@ -8,6 +8,7 @@ import {
   isCardReady,
   isQuizReady,
   moveCardPlacements,
+  moveItemToEnd,
   moveSectionOrder,
   questionOf,
   quizChoicePool,
@@ -311,6 +312,21 @@ describe("quiz answer sources", () => {
     );
     expect(question).not.toBeNull();
     expect(question!.options.map((option) => option.label)).not.toContain("Captures light");
+  });
+});
+
+describe("quiz skip", () => {
+  it("moves a card to the end without changing the source", () => {
+    const order = ["a", "b", "c", "d"];
+    expect(moveItemToEnd(order, 1)).toEqual(["a", "c", "d", "b"]);
+    expect(order).toEqual(["a", "b", "c", "d"]);
+  });
+
+  it("leaves the last card and missing indexes in place", () => {
+    expect(moveItemToEnd(["a", "b"], 1)).toEqual(["a", "b"]);
+    expect(moveItemToEnd(["a"], 0)).toEqual(["a"]);
+    expect(moveItemToEnd(["a"], 3)).toEqual(["a"]);
+    expect(moveItemToEnd([], 0)).toEqual([]);
   });
 });
 

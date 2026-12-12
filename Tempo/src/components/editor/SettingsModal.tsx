@@ -7,6 +7,7 @@ import {
   ChevronUp,
   Cloud,
   Database,
+  Info,
   Keyboard,
   ListTodo,
   Moon,
@@ -25,6 +26,7 @@ import { readShowSplash, setShowSplash } from "../../lib/appSettings";
 import { VERSION_LABEL } from "../../lib/version";
 import { playSound } from "../../lib/sound";
 import { BackupSettings } from "./BackupSettings";
+import { AboutSettings } from "./AboutSettings";
 import { PALETTE } from "../../types";
 import { IcsExport } from "./IcsExport";
 import { IcsImport } from "./IcsImport";
@@ -71,6 +73,8 @@ function categoryIcon(id: SettingsCategoryId) {
       return <Database size={13} />;
     case "shortcuts":
       return <Keyboard size={13} />;
+    case "about":
+      return <Info size={13} />;
   }
 }
 
@@ -917,6 +921,9 @@ export function SettingsModal() {
                 </div>
                 <div className="settings-pane" hidden={active !== "shortcuts"}>
                   <ShortcutsPane />
+                </div>
+                <div className="settings-pane" hidden={active !== "about"}>
+                  <AboutSettings />
                 </div>
               </div>
             </div>

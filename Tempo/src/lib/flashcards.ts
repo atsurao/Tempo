@@ -157,6 +157,15 @@ export function moveCardPlacements(
   );
 }
 
+/** Move one item to the end. The caller's array is never reordered. */
+export function moveItemToEnd<T>(items: readonly T[], index: number): T[] {
+  if (index < 0 || index >= items.length - 1) return [...items];
+  const next = [...items];
+  const [item] = next.splice(index, 1);
+  next.push(item);
+  return next;
+}
+
 /** Copy, then Fisher–Yates. The caller's array is never reordered. */
 export function shuffle<T>(items: readonly T[], random: () => number = Math.random): T[] {
   const next = [...items];

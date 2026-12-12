@@ -11,7 +11,8 @@ export type SettingsCategoryId =
   | "notifications"
   | "sync"
   | "data"
-  | "shortcuts";
+  | "shortcuts"
+  | "about";
 
 export interface SettingsCategory {
   id: SettingsCategoryId;
@@ -69,6 +70,11 @@ export const SETTINGS_CATEGORIES: SettingsCategory[] = [
     id: "shortcuts",
     label: "Shortcuts",
     blurb: "Every key Tempo listens for.",
+  },
+  {
+    id: "about",
+    label: "About",
+    blurb: "The build you are running and its update checks.",
   },
 ];
 
@@ -261,6 +267,27 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
     label: "Keyboard shortcuts",
     description: "See every key Tempo listens for.",
     keywords: "keys hotkeys commands keyboard",
+  },
+  {
+    id: "about-version",
+    category: "about",
+    label: "Version",
+    description: "The Tempo build installed on this device.",
+    keywords: "about build version number release",
+  },
+  {
+    id: "about-updates",
+    category: "about",
+    label: "Automatic update checks",
+    description: "Ask GitHub for a newer release when Tempo starts.",
+    keywords: "update upgrade automatic launch check newer version",
+  },
+  {
+    id: "about-latest",
+    category: "about",
+    label: "Check for updates",
+    description: "Look for a newer release and download its installer.",
+    keywords: "update upgrade download install newer version github release",
   },
 ];
 

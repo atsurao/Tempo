@@ -1,4 +1,5 @@
 import { db, getSetting, setSetting } from "../db/db";
+import type { AvailableUpdate } from "./updates";
 
 /**
  * Preferences that describe the install rather than the workspace: whether
@@ -10,6 +11,7 @@ import { db, getSetting, setSetting } from "../db/db";
 const KEY_ONBOARDED = "onboarded";
 const KEY_SPLASH = "show-splash";
 const KEY_BACKUP = "backup-config";
+const KEY_UPDATES = "update-config";
 
 export interface BackupConfig {
   /** Write a backup after edits settle. */
@@ -51,6 +53,52 @@ export async function readBackupConfig(): Promise<BackupConfig> {
 export async function writeBackupConfig(patch: Partial<BackupConfig>): Promise<BackupConfig> {
   const next = { ...(await readBackupConfig()), ...patch };
   await setSetting(KEY_BACKUP, next);
+  return next;
+}
+
+/** Update checks are opt-in; the app never calls GitHub until this is on. */
+export interface UpdateConfig {
+  autoCheck: boolean;
+  lastCheckAt: number | null;
+  /** The last newer release a check found, kept so About can show it later. */
+  latest: AvailableUpdate | null;
+}
+
+export const DEFAULT_UPDATE_CONFIG: UpdateConfig = {
+  autoCheck: false,
+  lastCheckAt: null,
+  latest: null,
+};
+
+function isAvailableUpdate(value: unknown): value is AvailableUpdate {
+  if (typeof value !== "object" || value === null) return false;
+  const update = value as Partial<AvailableUpdate>;
+  return (
+    typeof update.version === "string" &&
+    typeof update.downloadUrl === "string" &&
+    typeof update.pageUrl === "string" &&
+    typeof update.notes === "string" &&
+    typeof update.pageOnly === "boolean" &&
+    (update.publishedAt === null || typeof update.publishedAt === "string")
+  );
+}
+
+export async function readUpdateConfig(): Promise<UpdateConfig> {
+  const raw = await getSetting<unknown>(KEY_UPDATES, null);
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    return { ...DEFAULT_UPDATE_CONFIG };
+  }
+  const value = raw as Partial<UpdateConfig>;
+  return {
+    autoCheck: value.autoCheck === true,
+    lastCheckAt: typeof value.lastCheckAt === "number" ? value.lastCheckAt : null,
+    latest: isAvailableUpdate(value.latest) ? value.latest : null,
+  };
+}
+
+export async function writeUpdateConfig(patch: Partial<UpdateConfig>): Promise<UpdateConfig> {
+  const next = { ...(await readUpdateConfig()), ...patch };
+  await setSetting(KEY_UPDATES, next);
   return next;
 }
 

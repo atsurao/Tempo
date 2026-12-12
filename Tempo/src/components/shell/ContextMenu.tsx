@@ -29,6 +29,7 @@ import {
 } from "lucide-react";
 import type { Item, Occurrence } from "../../types";
 import { PALETTE, PRIORITY_LABEL } from "../../types";
+import { MathText } from "../ui/MathText";
 import {
   useItems,
   useMembers,
@@ -1129,7 +1130,11 @@ export function ContextMenu() {
         )}
       </div>
 
-      {item.body && <div className="ql-body">{item.body}</div>}
+      {item.body && (
+        <div className="ql-body">
+          <MathText text={item.body} />
+        </div>
+      )}
 
       <div className="ql-actions">
         <button className="btn sm primary" onClick={open}>

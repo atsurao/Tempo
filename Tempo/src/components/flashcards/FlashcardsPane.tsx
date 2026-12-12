@@ -43,6 +43,7 @@ import {
   moveSectionOrder,
   studyCards,
 } from "../../lib/flashcards";
+import { MathText } from "../ui/MathText";
 import { useUI } from "../../store/ui";
 
 /**
@@ -307,8 +308,12 @@ function SetDetail({
               )}
               {group.cards.map((card) => (
                 <div className="fc-row" key={card.id}>
-                  <span className="fc-term">{card.term.trim() || "—"}</span>
-                  <span className="fc-definition">{card.definition.trim() || "—"}</span>
+                  <span className="fc-term">
+                    <MathText text={card.term.trim() || "—"} />
+                  </span>
+                  <span className="fc-definition">
+                    <MathText text={card.definition.trim() || "—"} />
+                  </span>
                 </div>
               ))}
             </div>
@@ -1145,6 +1150,10 @@ function SetEditor({
           <GripVertical size={11} /> Drag a card or a section by its grip. The
           arrows move a card one step.
         </span>
+      </div>
+      <div className="fc-math-hint">
+        Math: <code>$x^2$</code> inline · <code>$$…$$</code> on its own line. The
+        card list, flip deck and quiz draw it.
       </div>
     </div>
   );

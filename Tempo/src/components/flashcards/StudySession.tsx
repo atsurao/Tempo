@@ -12,6 +12,7 @@ import {
   Layers,
   ListChecks,
   RotateCcw,
+  SkipForward,
   Trophy,
   X,
 } from "lucide-react";
@@ -23,6 +24,7 @@ import {
   canQuizFrom,
   deckCards,
   isQuizReady,
+  moveItemToEnd,
   questionOf,
   quizChoicePool,
   quizPercent,
@@ -34,10 +36,17 @@ import {
   type QuizQuestion,
 } from "../../lib/flashcards";
 import { useUI } from "../../store/ui";
+import { MathText } from "../ui/MathText";
 import { Select } from "../ui/Select";
 import { Switch } from "../ui/Switch";
 
 type QuizPhase = "setup" | "run" | "results";
+
+const NOT_SURE_OPTION: QuizOption = {
+  id: "not-sure",
+  label: "I don't know",
+  correct: false,
+};
 
 /**
  * A study session fills the window: a deck of stacked cards that flips and
@@ -86,6 +95,8 @@ export function StudySession() {
   const [missedIds, setMissedIds] = useState<string[]>([]);
   const [seed, setSeed] = useState(0);
   const leaveTimer = useRef<number | null>(null);
+  const promptRef = useRef<HTMLSpanElement>(null);
+  const nextRef = useRef<HTMLButtonElement>(null);
 
   const deck =
     order.length > 0
@@ -169,6 +180,16 @@ export function StudySession() {
   );
 
   const hasAnswered = answered != null && answeredCard === current?.id;
+
+  /** Announce the new card, or move to Next once an answer is recorded. */
+  useEffect(() => {
+    if (!isQuiz || quizPhase !== "run") return;
+    if (hasAnswered) {
+      nextRef.current?.focus({ preventScroll: true });
+    } else {
+      promptRef.current?.focus({ preventScroll: true });
+    }
+  }, [current?.id, hasAnswered, isQuiz, quizPhase]);
 
   const resetRun = () => {
     setIndex(0);
@@ -274,6 +295,16 @@ export function StudySession() {
     }
   };
 
+  const markNotSure = () => choose(NOT_SURE_OPTION);
+
+  /** Move the current card to the end of this round and show the next one. */
+  const skip = () => {
+    if (!isQuiz || hasAnswered || !current || index >= total - 1) return;
+    setOrder(moveItemToEnd(deck, index));
+    setAnswered(null);
+    setAnsweredCard(null);
+  };
+
   const next = () => {
     if (!isQuiz) {
       if (!current) return;
@@ -310,7 +341,7 @@ export function StudySession() {
   // Space flips when the page itself has focus; arrows move, 1–4 answer.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
+      const target = event.target instanceof HTMLElement ? event.target : null;
       const typing =
         !!target &&
         (target.isContentEditable ||
@@ -370,6 +401,7 @@ export function StudySession() {
   const scopeLabel = `${pool.length} ${pool.length === 1 ? "question" : "questions"}`;
   const sourceLabel =
     quizChoices === "set" ? "choices from the whole set" : "choices from each topic";
+  const correctAnswer = question?.options.find((option) => option.correct)?.label;
 
   return (
     <div
@@ -713,8 +745,10 @@ export function StudySession() {
           <div className="fc-quiz">
             <div className="fc-quiz-card">
               <span className="fc-face-label">{labels.front}</span>
-              <span className="fc-quiz-prompt">
-                {question?.prompt ?? (current ? questionOf(current, direction) : "")}
+              <span className="fc-quiz-prompt" ref={promptRef} tabIndex={-1}>
+                <MathText
+                  text={question?.prompt ?? (current ? questionOf(current, direction) : "")}
+                />
               </span>
             </div>
 
@@ -738,7 +772,9 @@ export function StudySession() {
                         onClick={() => choose(option)}
                       >
                         <span className="fc-option-key">{optionIndex + 1}</span>
-                        <span className="fc-option-label">{option.label}</span>
+                        <span className="fc-option-label">
+                          <MathText text={option.label} />
+                        </span>
                       </button>
                     );
                   })}
@@ -753,17 +789,48 @@ export function StudySession() {
                   }
                 >
                   <span>
-                    {hasAnswered
-                      ? answered?.correct
-                        ? "Correct."
-                        : "Not quite. The right answer is highlighted."
-                      : "Choose one answer."}
+                    {!hasAnswered ? (
+                      index >= total - 1
+                        ? "This is the last card. Answer it or say you don't know to finish."
+                        : "Choose one answer, skip it, or say you don't know."
+                    ) : answered?.correct ? (
+                      "Correct."
+                    ) : answered?.id === NOT_SURE_OPTION.id ? (
+                      <>
+                        Not sure. The answer is “
+                        <MathText text={correctAnswer ?? "highlighted above"} />”.
+                      </>
+                    ) : (
+                      "Not quite. The right answer is highlighted."
+                    )}
                   </span>
                   <div className="spacer" />
-                  {hasAnswered && (
-                    <button className="btn sm primary" onClick={next}>
+                  {hasAnswered ? (
+                    <button ref={nextRef} className="btn sm primary" onClick={next}>
                       {index >= total - 1 ? "See results" : "Next"} <ChevronRight size={11} />
                     </button>
+                  ) : (
+                    <div className="fc-quiz-actions">
+                      <button
+                        className="btn sm"
+                        onClick={skip}
+                        disabled={index >= total - 1}
+                        title={
+                          index >= total - 1
+                            ? "This is the last card. Answer it or say you don't know to finish."
+                            : "Move this card to the end of the quiz"
+                        }
+                      >
+                        <SkipForward size={11} /> Skip
+                      </button>
+                      <button
+                        className="btn sm"
+                        onClick={markNotSure}
+                        title="Mark this card wrong and show the answer"
+                      >
+                        I don't know
+                      </button>
+                    </div>
                   )}
                 </div>
               </>
@@ -883,12 +950,16 @@ function FlipCard({
       <span className="fc-card-inner">
         <span className="fc-face">
           <span className="fc-face-label">{labels.front}</span>
-          <span className="fc-face-text">{questionOf(card, direction)}</span>
+          <span className="fc-face-text">
+            <MathText text={questionOf(card, direction)} />
+          </span>
           <span className="fc-face-hint">Tap to flip</span>
         </span>
         <span className="fc-face fc-face-back">
           <span className="fc-face-label">{labels.back}</span>
-          <span className="fc-face-text">{answerOf(card, direction)}</span>
+          <span className="fc-face-text">
+            <MathText text={answerOf(card, direction)} />
+          </span>
           <span className="fc-face-hint">Tap to flip back</span>
         </span>
       </span>

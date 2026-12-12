@@ -6,6 +6,30 @@ number is kept in `package.json`, `src-tauri/tauri.conf.json` and
 
 ## Unreleased
 
+## 0.8.0 — 2026-12-12
+
+### Added
+
+- **Math**: notes, flashcard fields and item notes accept MathJax-style TeX.
+  `$x^2$` and `\(x^2\)` are inline; `$$…$$` and `\[…\]` on their own lines are
+  display blocks. Notes draw it in Preview, cards draw it in the card list, the
+  flip deck, the quiz prompt, every answer choice and the “I don't know” answer,
+  and an item's notes show a live math preview under the field. KaTeX renders
+  from the bundle, so it works offline. Money such as “$5 and $10” stays text,
+  and bad TeX is shown in the danger colour instead of breaking the page.
+- **Updates**: Settings → About shows the installed version, can check GitHub
+  for the newest published release on demand, and can check at launch (off by
+  default, at most once a day). A newer release offers a Download button and
+  its notes. Checks send nothing but the request to `api.github.com`.
+
+## 0.7.1 — 2026-12-09
+
+### Added
+
+- **Flashcards**: A quiz can now **Skip** a card, which moves it to the end of
+  the round, or answer **I don't know**, which marks the card wrong, shows the
+  correct answer, and keeps its place in the round.
+
 ## 0.7.0 — 2026-12-09
 
 ### Added
