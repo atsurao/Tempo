@@ -12,7 +12,7 @@
     "start": "node dist/cli.js"
   },
   "dependencies": {
-    "imapflow": "^2.12.2",
+    "imapflow": "^2.15.1",
     "mailparser": "^3.15.2"
   }
 }
